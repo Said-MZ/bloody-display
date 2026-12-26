@@ -12,8 +12,9 @@ priv fn make_menu_bar(receiver: bloody.mac.Obj) -> bloody.mac.Obj needs { bloody
     let item = bloody.mac.Cocoa.status_item(bloody.mac.Cocoa.status_bar(bloody.mac.Cocoa.status_bar_class()), SQUARE)
     // The status bar does not keep its items, so the app must.
     let _ = bloody.mac.Cocoa.retain(item).keep_until_exit()
-    let image = bloody.mac.Cocoa.symbol(bloody.mac.Cocoa.image_class(), bloody.mac.text("display"), bloody.mac.text("Bloody Display"))
-    bloody.mac.Cocoa.set_image(bloody.mac.Cocoa.button(item), image)
+    let button = bloody.mac.Cocoa.button(item)
+    bloody.mac.Cocoa.set_image(button, bloody.mac.Cocoa.image_named(bloody.mac.Cocoa.image_class(), bloody.mac.text("MenuBarTemplate")))
+    bloody.mac.Cocoa.set_label(button, bloody.mac.text("Bloody Display"))
     bloody.mac.Cocoa.set_menu(item, menu)
     menu
 }

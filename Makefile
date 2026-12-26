@@ -22,7 +22,7 @@ test-hardware:
 app:
 	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	cp support/Info.plist "$(APP)/Contents/Info.plist"
-	cp support/AppIcon.icns "$(APP)/Contents/Resources/AppIcon.icns"
+	cp support/AppIcon.icns support/MenuBarTemplate.pdf "$(APP)/Contents/Resources/"
 	$(BLOOD) build -o "$(PROGRAM)"
 	codesign --force --sign - "$(APP)"
 

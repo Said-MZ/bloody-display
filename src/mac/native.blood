@@ -164,6 +164,8 @@ pub extern service Cocoa {
     @objc("button") fn button(item: Obj) -> Obj;
     @objc("setImage:") fn set_image(button: Obj, image: Option<Obj>);
     @objc_class("NSImage") fn image_class() -> Class;
+    /// A file in the resources of the app. macOS recolors it, because its name ends in `Template`.
+    @objc("imageNamed:") fn image_named(c: Class, name: Obj) -> Option<Obj>;
     @objc("imageWithSystemSymbolName:accessibilityDescription:") fn symbol(c: Class, name: Obj, description: Obj) -> Option<Obj>;
     @objc_class("NSMenu") fn menu_class() -> Class;
     @objc_class("NSMenuItem") fn item_class() -> Class;
