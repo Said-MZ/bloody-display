@@ -2,14 +2,26 @@ BLOOD ?= $(shell command -v blood || echo $(HOME)/.blood/bin/blood)
 APP := build/Bloody Display.app
 PROGRAM := $(APP)/Contents/MacOS/BloodyDisplay
 
-.PHONY: check test test-hardware app run clean
+.PHONY: check test test-hardware app run clean format format-check
 
 check:
 	$(BLOOD) check
 	$(BLOOD) lint
+	cd tools/format && $(BLOOD) check && $(BLOOD) lint
 
 test:
 	$(BLOOD) test --skip-tag hardware
+	cd tools/format && $(BLOOD) test
+
+# Our own formatter, until Blood has one. tools/format/README.md tells how to delete it.
+FORMAT = cd tools/format && $(BLOOD) build -o ../../build/format && cd ../.. && git ls-files -co --exclude-standard '*.blood' | xargs build/format
+format:
+	mkdir -p build
+	$(FORMAT)
+
+format-check:
+	mkdir -p build
+	$(FORMAT) --check
 
 # Needs an external display. The screen gets darker, then goes black for a moment.
 # One test at a time, because they share the screen. No cache, because a screen is not a pure function.

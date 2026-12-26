@@ -1,0 +1,42 @@
+/// The rules for spaces and blank lines, and random text.
+namespace format
+
+priv const PIECES: [str; 24] = [
+    "let", "a:", "long_name:", "=", "+=", "=>", "->", "fn", "if", "else", "assert", "==", "{", "}", "(", ")", ".x", "f(a, b)"
+    "\"a  { b\"", "'{'", "\"\"\"m\n  n\"\"\"", "// note  {", "\n", "\n\n\n"
+]
+
+priv fn without_spaces(text: str) -> str { std.text.join(std.text.split_whitespace(text), "") }
+
+test "indent follows the brackets" {
+    assert format("f(\n1,\n      g {\n2\n}\n)") == "f(\n    1,\n    g {\n        2\n    }\n)\n"
+}
+
+test "a line that continues the one before gets one more step" {
+    assert format("let a =\nb\n")              == "let a =\n    b\n"
+    assert format("a\n  .b()\n")               == "a\n    .b()\n"
+    assert format("match a {\n  .B => 1\n}\n") == "match a {\n    .B => 1\n}\n"
+}
+
+test "blank lines" {
+    assert format("\n\na {\n\nb\n\n\nc\n\n}\n\n\n") == "a {\n    b\n\n    c\n}\n"
+}
+
+test "tabs and spaces at the end go away" {
+    assert format("a {\n\tb  \n}") == "a {\n    b\n}\n"
+}
+
+test "the check finds a changed word and a moved word" {
+    assert same_code("a  b\n\nc", "a b\nc\n")
+    assert !same_code("a b", "a c")
+    assert !same_code("a b", "a\nb")
+}
+
+test "random text keeps its words, and a second run changes nothing" (seed: u64, mut t: std.Tape) {
+    let text = ""
+    for _ in 0..t.pick(60) { text.push("${PIECES[t.pick(PIECES.len())]}${std.text.repeat(" ", 1 + t.pick(3))}") }
+    let once = format(text)
+    assert same_code(text, once)
+    assert without_spaces(text) == without_spaces(once)
+    assert format(once)         == once
+}

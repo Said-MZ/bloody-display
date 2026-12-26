@@ -22,3 +22,4 @@ The implementer decided the rest. The least certain is first.
 | Questions use `CFUserNotificationDisplayAlert` | It has a time limit, and macOS draws it | We need a countdown |
 | Our own `Owned` type marks objects to release, not `Retained` from Blood's `objc` package | Its owner works only with its own object types, so each native function would change | The package accepts other handle types |
 | Private functions link at build time | It is the way that Blood declares native functions. The app does not start if macOS removes one | macOS removes one |
+| Our own formatter in `tools/format/`, with aligned columns | Blood has none yet, and the owner wants columns | `blood fmt` arrives. `tools/format/README.md` tells how to delete ours |

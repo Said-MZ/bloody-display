@@ -1,0 +1,81 @@
+/// The rules of the formatter. It changes only spaces and blank lines, never the words or their lines.
+namespace format
+
+priv const STEP:   u64      = 4
+/// A line that starts or ends with one of these can continue the line before.
+priv const LEADS:  [str; 7] = ["&&", "||", "??", "+", "|", "needs", "fails"]
+priv const TRAILS: [str; 9] = ["=", "&&", "||", "??", "+", "-", "*", "/", "=>"]
+
+pub fn format(text: str) -> str {
+    let lines: Vec<Placed> = []
+    let open:  Vec<u64>    = []
+    for line in without_extra_blanks(scan(text)) {
+        let indent = indent_of(line, open, ends_open(lines))
+        for word in line.words { follow(mut open, word, indent) }
+        lines.push(Placed.new(line.clone(), indent))
+    }
+    align(mut lines)
+    let out = ""
+    for line in lines { out.push("${line.render()}\n") }
+    out
+}
+
+/// True when both texts have the same words on the same lines. Spaces and blank lines do not count.
+pub fn same_code(a: str, b: str) -> bool { code_of(a) == code_of(b) }
+
+priv fn code_of(text: str) -> Vec<Vec<str>> { [[word.text.clone() for word in line.words] for line in scan(text) if !line.words.is_empty()] }
+
+/// Keeps one blank line between two parts, and none at the start or the end of a block.
+priv fn without_extra_blanks(move all: Vec<Line>) -> Vec<Line> {
+    let out: Vec<Line> = []
+    let blank          = false
+    for line in move all {
+        if line.words.is_empty() {
+            blank = true
+            continue
+        }
+        if blank && !out.is_empty() && !opens(out[out.len() - 1]) && closers(line) == 0 { out.push(Line { indent: 0, words: [] }) }
+        blank = false
+        out.push(line)
+    }
+    out
+}
+
+priv fn opens(line: Line) -> bool {
+    let count = code_len(line)
+    if count == 0 { return false }
+    let last = line.words[count - 1]
+    last.text.ends_with("{") || last.text.ends_with("(") || last.text.ends_with("[")
+}
+
+/// The closing brackets at the start of a line.
+priv fn closers(line: Line) -> u64 {
+    let count: u64 = 0
+    for b in std.bytes.of_str(line.words[0].text) {
+        if b != ')' && b != ']' && b != '}' { break }
+        count += 1
+    }
+    count
+}
+
+/// `open` has the indent of the line of each open bracket. `unfinished` is true when the line before needs this one.
+priv fn indent_of(line: Line, open: Vec<u64>, unfinished: bool) -> u64 {
+    if line.words.is_empty() { return 0 }
+    let closing = closers(line)
+    if closing > 0 { return if closing <= open.len() { open[open.len() - closing] } else { 0 } }
+    let indent    = if open.is_empty() { 0 } else { open[open.len() - 1] + STEP }
+    let first     = line.words[0].text
+    // A line that starts with a dot can also be a new match arm. The indent of the author decides.
+    let continues = (first.starts_with(".") || is_one_of(first, LEADS)) && line.indent > indent
+    if unfinished || continues { indent + STEP } else { indent }
+}
+
+priv fn ends_open(lines: Vec<Placed>) -> bool {
+    if lines.is_empty() || lines[lines.len() - 1].line.words.is_empty() { return false }
+    let line = lines[lines.len() - 1].line
+    is_one_of(line.words[line.words.len() - 1].text, TRAILS)
+}
+
+priv fn follow(mut open: Vec<u64>, word: Word, indent: u64) {
+    for b in std.bytes.of_str(word.brackets) { if is_open(b) { open.push(indent) } else { let _ = open.pop() ?? 0 } }
+}

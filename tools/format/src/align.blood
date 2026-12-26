@@ -1,0 +1,131 @@
+/// Puts equal places of neighbor lines in one column. The model is the preset `most` of scalafmt.
+namespace format
+
+/// A line that needs more spaces than this starts a new group. One long line must not push the others away.
+priv const MAX_SPACES: u64 = 30
+
+/// A line with the number of spaces before each word.
+pub struct Placed { pub line: Line, pub indent: u64, pub gaps: Vec<u64> }
+
+pub fn Placed.new(move line: Line, indent: u64) -> Placed {
+    let gaps: Vec<u64> = [if i == 0 { 0 } else { 1 } for i in 0..line.words.len()]
+    Placed { line, indent, gaps }
+}
+
+/// The column where a word starts.
+priv fn Placed.column(p: Placed, word: u64) -> u64 {
+    let column = p.indent + p.gaps[word]
+    for i in 0..word { column += p.gaps[i] + std.text.char_count(p.line.words[i].text) }
+    column
+}
+
+pub fn Placed.render(p: Placed) -> str {
+    if p.line.words.is_empty() { return "" }
+    let out = std.text.repeat(" ", p.indent)
+    for i in 0..p.line.words.len() {
+        out.push(std.text.repeat(" ", p.gaps[i]))
+        out.push(p.line.words[i].text)
+    }
+    out
+}
+
+/// Aligns the lines between two blank lines. A line that is only a comment does not end a group, as in RuboCop.
+pub fn align(mut lines: Vec<Placed>) {
+    let block: Vec<u64> = []
+    for i in 0..lines.len() {
+        if is_comment(lines[i]) { continue }
+        if !block.is_empty() && !are_neighbors(lines, block[block.len() - 1], i) {
+            align_block(mut lines, block)
+            block.clear()
+        }
+        if !lines[i].line.words.is_empty() { block.push(i) }
+    }
+    align_block(mut lines, block)
+}
+
+priv fn is_comment(p: Placed) -> bool { p.line.words.len() == 1 && p.line.words[0].text.starts_with("//") }
+
+priv fn are_neighbors(lines: Vec<Placed>, a: u64, b: u64) -> bool {
+    !lines[b].line.words.is_empty() && lines[a].indent == lines[b].indent && !has_line_break(lines[a]) && !has_line_break(lines[b])
+}
+
+priv fn has_line_break(p: Placed) -> bool { p.line.words.any({ w => w.text.contains("\n") }) }
+
+priv fn align_block(mut lines: Vec<Placed>, block: Vec<u64>) {
+    if block.len() < 2 { return }
+    let rows             = [row_of(lines[i].line) for i in block]
+    // True when a line does not align with the line above. It then stays apart for the rest of the line.
+    let apart: Vec<bool> = Vec.filled<bool>(block.len(), false)
+    let most:  u64       = 0
+    for row in rows { most = std.num.max(most, row.stops.len()) }
+    // From left to right, because each step moves the rest of the line.
+    for stop in 0..most {
+        let from: u64 = 0
+        for r in 1..rows.len() + 1 {
+            if r < rows.len() && !apart[r] && have_same_stops(rows[r - 1], rows[r], stop) { continue }
+            if rows[from].stops.len() > stop {
+                let edge: Edge = if rows[from].stops[stop].place == .Assign { .End } else { .Start }
+                let words      = [(row, word) for row in from..r if rows[row].stops[stop].word is .Some(word)]
+                align_words(mut lines, block, words, edge, mut apart)
+            }
+            from = r
+        }
+    }
+    align_comments(mut lines, block)
+}
+
+priv fn align_comments(mut lines: Vec<Placed>, block: Vec<u64>) {
+    let apart: Vec<bool>       = Vec.filled<bool>(block.len(), false)
+    let words: Vec<(u64, u64)> = []
+    for row in 0..block.len() {
+        if comment_of(lines[block[row]].line) is .Some(word) {
+            words.push((row, word))
+        } else {
+            align_words(mut lines, block, words, .Start, mut apart)
+            words.clear()
+        }
+    }
+    align_words(mut lines, block, words, .Start, mut apart)
+}
+
+/// True when both lines have the same places up to `stop`.
+priv fn have_same_stops(a: Row, b: Row, stop: u64) -> bool {
+    if a.shape != b.shape || a.stops.len() <= stop || b.stops.len() <= stop { return false }
+    for i in 0..stop + 1 { if a.stops[i].place != b.stops[i].place { return false } }
+    true
+}
+
+@derive(Copy, Eq)
+priv enum Edge {
+    Start,
+    /// So that the sign `=` of `+=` is below the one of `=`.
+    End,
+}
+
+/// Each pair is a row of the block and a word in it.
+priv fn align_words(mut lines: Vec<Placed>, block: Vec<u64>, words: Vec<(u64, u64)>, edge: Edge, mut apart: Vec<bool>) {
+    let from: u64 = 0
+    while from < words.len() {
+        let low:  u64 = std.u64.MAX
+        let high: u64 = 0
+        let end       = from
+        while end < words.len() {
+            let column              = edge_of(lines[block[words[end].0]], words[end].1, edge)
+            let (new_low, new_high) = (std.num.min(low, column), std.num.max(high, column))
+            if new_high - new_low > MAX_SPACES { break }
+            low  = new_low
+            high = new_high
+            end += 1
+        }
+        for i in from..end {
+            let (row, word)               = words[i]
+            lines[block[row]].gaps[word] += high - edge_of(lines[block[row]], word, edge)
+        }
+        if end < words.len() { apart[words[end].0] = true }
+        from = end
+    }
+}
+
+priv fn edge_of(p: Placed, word: u64, edge: Edge) -> u64 {
+    p.column(word) + if edge == .End { std.text.char_count(p.line.words[word].text) } else { 0 }
+}

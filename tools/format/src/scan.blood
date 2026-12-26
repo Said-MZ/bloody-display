@@ -1,0 +1,132 @@
+/// Splits Blood code into lines and words. A string or a comment is always one piece of a word.
+namespace format
+
+/// Text without spaces around it. Spaces inside strings and comments belong to the word.
+pub struct Word {
+    pub text:     str
+    /// The brackets of the word in their order, without the ones in strings and comments.
+    pub brackets: str = ""
+    /// The number of brackets that the line opened before this word. It is negative after a closing one.
+    pub depth:    i64
+}
+
+pub struct Line {
+    /// The spaces before the first word.
+    pub indent: u64
+    /// Empty for a blank line.
+    pub words:  Vec<Word>
+}
+
+/// A string with more than one line stays in one `Line`, so that nothing can change its text.
+pub fn scan(text: str) -> Vec<Line> {
+    let bytes            = std.bytes.of_str(text)
+    let lines: Vec<Line> = []
+    let at:    u64       = 0
+    while at < bytes.len() { lines.push(scan_line(text, bytes, mut at)) }
+    lines
+}
+
+priv fn scan_line(text: str, bytes: Vec<u8>, mut at: u64) -> Line {
+    let line       = Line { indent: skip_spaces(bytes, mut at), words: [] }
+    let depth: i64 = 0
+    while at < bytes.len() && bytes[at] != '\n' {
+        let word = scan_word(text, bytes, mut at, depth)
+        for b in std.bytes.of_str(word.brackets) { depth += if is_open(b) { 1 } else { -1 } }
+        line.words.push(word)
+        let _ = skip_spaces(bytes, mut at)
+    }
+    at += 1
+    line
+}
+
+priv fn scan_word(text: str, bytes: Vec<u8>, mut at: u64, depth: i64) -> Word {
+    let start = at
+    let word  = Word { text: "", depth }
+    while at < bytes.len() && !is_space(bytes[at]) && bytes[at] != '\n' {
+        if starts(bytes, at, "//") {
+            at = line_end(bytes, at)
+            break
+        }
+        if is_bracket(bytes[at]) { word.brackets.push_scalar(bytes[at].to_u32()) }
+        at = piece_end(bytes, at)
+    }
+    // Only a comment can end with spaces.
+    word.text = std.text.trim_end(text[start..at])
+    word
+}
+
+/// The end of the string, the character or the single byte at `at`.
+priv fn piece_end(bytes: Vec<u8>, at: u64) -> u64 {
+    if starts(bytes, at, "\"\"\"") { return string_end(bytes, at + 3, "\"\"\"") }
+    if bytes[at] == '"'            { return string_end(bytes, at + 1, "\"")     }
+    if bytes[at] == '\''           { return char_end(bytes, at)                 }
+    if starts(bytes, at, "r#") || starts(bytes, at, "r\"") {
+        if raw_string_end(bytes, at) is .Some(end) { return end }
+    }
+    at + 1
+}
+
+/// `at` is after the opening quote.
+priv fn string_end(bytes: Vec<u8>, at: u64, quote: str) -> u64 {
+    let i = at
+    while i < bytes.len() {
+        if starts(bytes, i, quote) { return i + quote.len() }
+        i = if bytes[i] == '\\' { i + 2 } else if starts(bytes, i, "$${") { code_end(bytes, i + 2) } else { i + 1 }
+    }
+    bytes.len()
+}
+
+/// The end of the code in `${...}`. The code can have braces and other strings.
+priv fn code_end(bytes: Vec<u8>, at: u64) -> u64 {
+    let i = at
+    let depth: u64 = 1
+    while i < bytes.len() && depth > 0 {
+        if bytes[i] == '{' { depth += 1 }
+        if bytes[i] == '}' { depth -= 1 }
+        i = piece_end(bytes, i)
+    }
+    i
+}
+
+priv fn char_end(bytes: Vec<u8>, at: u64) -> u64 {
+    let i = at + 1
+    while i < bytes.len() && bytes[i] != '\'' && bytes[i] != '\n' { i += if bytes[i] == '\\' { 2 } else { 1 } }
+    if i < bytes.len() && bytes[i] == '\'' { i + 1 } else { std.num.min(i, bytes.len()) }
+}
+
+/// `None` when `r` is not the start of a raw string, such as in `for#`.
+priv fn raw_string_end(bytes: Vec<u8>, at: u64) -> Option<u64> {
+    if at > 0 && is_name(bytes[at - 1]) { return .None }
+    let quote = at + 1
+    while quote < bytes.len() && bytes[quote] == '#' { quote += 1 }
+    if quote >= bytes.len() || bytes[quote] != '"' { return .None }
+    let closing = "\"${std.text.repeat("#", quote - at - 1)}"
+    let i = quote + 1
+    while i < bytes.len() && !starts(bytes, i, closing) { i += 1 }
+    .Some(std.num.min(i + closing.len(), bytes.len()))
+}
+
+priv fn starts(bytes: Vec<u8>, at: u64, text: str) -> bool {
+    at + text.len() <= bytes.len() && bytes.view_of()[at..at + text.len()].eq(std.bytes.of_str(text))
+}
+
+priv fn line_end(bytes: Vec<u8>, at: u64) -> u64 {
+    let i = at
+    while i < bytes.len() && bytes[i] != '\n' { i += 1 }
+    i
+}
+
+/// Returns the number of columns. A tab counts as four.
+priv fn skip_spaces(bytes: Vec<u8>, mut at: u64) -> u64 {
+    let columns: u64 = 0
+    while at < bytes.len() && is_space(bytes[at]) {
+        columns += if bytes[at] == '\t' { 4 } else { 1 }
+        at += 1
+    }
+    columns
+}
+
+priv fn is_space(b: u8) -> bool { b == ' ' || b == '\t' || b == '\r' }
+priv fn is_open(b: u8) -> bool { b == '(' || b == '[' || b == '{' }
+priv fn is_bracket(b: u8) -> bool { is_open(b) || b == ')' || b == ']' || b == '}' }
+priv fn is_name(b: u8) -> bool { (b | 0x20 >= 'a' && b | 0x20 <= 'z') || (b >= '0' && b <= '9') || b == '_' }

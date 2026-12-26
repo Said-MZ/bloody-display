@@ -15,6 +15,8 @@ Bloody Display is a macOS menu bar app. It is written in [Blood](https://blood-l
 ```sh
 make check           # type check and lint
 make test            # logic tests, no hardware
+make format          # formats all Blood files
+make format-check    # lists the files that are not formatted
 make test-hardware   # uses the real external screen: it gets darker and goes black for some seconds
 make app             # builds build/Bloody Display.app
 make run             # builds and opens the app

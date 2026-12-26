@@ -1,0 +1,56 @@
+/// One example for each kind of column. The input is the expected text without extra spaces.
+namespace format
+
+priv fn squeeze(text: str) -> str {
+    let out = ""
+    for line in std.text.lines(text) {
+        let indent = line.len() - std.text.trim_start(line).len()
+        let words  = std.text.join(std.text.split_whitespace(line), " ")
+        out.push("${std.text.repeat(" ", indent)}$words\n")
+    }
+    out
+}
+
+priv fn aligns(expected: str) -> bool { format(squeeze(expected)) == expected }
+
+test "bindings align the type and the sign" {
+    assert aligns("let a:    u8  = 1\nlet long: u64 = 2\nlet b         = 3\n")
+    assert aligns("a.first = 1\nb      += 2\n")
+}
+
+test "fields align the value" {
+    assert aligns("S {\n    a:    1\n    long: 2\n}\n")
+}
+
+test "arms align the arrow" {
+    assert aligns("match x {\n    .A       => 1\n    .Long(y) => 2\n}\n")
+}
+
+test "functions align each part" {
+    assert aligns("fn a(x: u8) -> u8 { 1  }\nfn long()   -> u8 { 22 }\n")
+    assert aligns("@objc(\"a\")    fn a(x: u8) -> u8;\n@objc(\"long\") fn long()   -> u8;\n")
+    assert aligns("fn a(x: u8) -> u8 = \"a\";\nfn b()            = \"b\";\n")
+}
+
+test "conditions of one line align the comparison and the braces" {
+    assert aligns("if a    == 1  { return 1  }\nif long != 22 { return 22 }\n")
+    assert aligns("if a    { 1  } else { 2 }\nif long { 22 } else { 3 }\n")
+}
+
+test "assertions align the comparison" {
+    assert aligns("assert a    == 1\nassert long is .None\n")
+}
+
+test "lists of records align each label" {
+    assert aligns("[\n    P { x: 1,  y: 2 }\n    P { x: 11, y: 3 }\n]\n")
+}
+
+test "comments at the end align, also after different code" {
+    assert aligns("f(1)      // a\nlet x = 1 // b\n")
+}
+
+test "a blank line, another kind and a very long line end a group" {
+    assert aligns("let a = 1\n\nlet long = 2\n")
+    assert aligns("let a = 1\nlong()\nlet long = 2\n")
+    assert aligns("let a = 1\nlet a_name_that_is_much_longer_than_the_other_one = 2\n")
+}

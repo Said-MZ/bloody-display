@@ -1,0 +1,37 @@
+/// The command against files in memory.
+namespace format
+
+priv fn run_with(args: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Env.TestControl, std.sys.Fs, std.sys.Stdio } {
+    std.sys.Env.Test.clear_args()
+    for arg in args { std.sys.Env.Test.push_arg(arg) }
+    run()
+}
+
+test "the check only reports, and the other mode writes each file" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Env.Test } {
+        std.sys.Fs.write_atomic("a.blood", "a  b")?
+        std.sys.Fs.write_atomic("b.blood", "c  d")?
+        assert run_with(["--check", "a.blood", "b.blood"]) == 1
+        assert std.sys.Fs.read_text("a.blood")?            == "a  b"
+        assert run_with(["a.blood", "b.blood"])            == 0
+        assert std.sys.Fs.read_text("a.blood")?            == "a b\n"
+        assert std.sys.Fs.read_text("b.blood")?            == "c d\n"
+        assert run_with(["--check", "a.blood", "b.blood"]) == 0
+    }
+}
+
+test "a missing file is an error, and the other files still get their format" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Env.Test } {
+        std.sys.Fs.write_atomic("a.blood", "a  b")?
+        assert run_with(["missing.blood", "a.blood"]) == 1
+        assert std.sys.Fs.read_text("a.blood")?       == "a b\n"
+    }
+}
+
+test "code that the formatter cannot format stays as it is" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Env.Test } {
+        std.sys.Fs.write_atomic("a.blood", "a  \"no end")?
+        assert run_with(["a.blood"])            == 1
+        assert std.sys.Fs.read_text("a.blood")? == "a  \"no end"
+    }
+}

@@ -1,0 +1,141 @@
+/// Finds the places in a line that the formatter aligns with the lines around it.
+namespace format
+
+/// Only lines of one shape align with each other.
+@derive(Copy, Eq, Show)
+pub enum Shape { Binding, Arm, Function, Condition, Loop, Assertion, Other }
+
+@derive(Eq, Show)
+pub enum Place { Keyword, Value, Assign, Arrow, Returns, Needs, Fails, Compare, Open, Else, Close, Label { name: str } }
+
+/// `word` is `None` when lines of this shape can have the place, but this line does not. It then stays in the group.
+pub struct Stop { pub place: Place, pub word: Option<u64> }
+
+pub struct Row { pub shape: Shape, pub stops: Vec<Stop> }
+
+priv const ASSIGN:  [str; 11] = ["=", "+=", "-=", "*=", "/=", "%=", "^=", "|=", "&=", "<<=", ">>="]
+priv const COMPARE: [str; 8]  = ["==", "!=", "<", ">", "<=", ">=", "is", "in"]
+
+pub fn row_of(line: Line) -> Row {
+    let first = line.words[0].text
+    if first == "if" || first == "while" { return one_line_block(line, .Condition) }
+    if first == "for"                    { return one_line_block(line, .Loop)      }
+    if first == "assert" {
+        let compare = Stop { place: .Compare, word: only_compare(line, line.words.len()) }
+        return Row { shape: .Assertion, stops: [compare] }
+    }
+    if find(line, 0, { w => w == "=>" }) is .Some(arrow) {
+        return Row { shape: .Arm, stops: with_tail([Stop { place: .Arrow, word: .Some(arrow) }], line, arrow + 1) }
+    }
+    if find(line, 0, { w => w == "fn" }) is .Some(at) { return function(line, at) }
+    let assign = find(line, 0, { w => is_one_of(w, ASSIGN) })
+    let label  = first_label(line).filter({ i => i < (assign ?? line.words.len()) && i + 1 < line.words.len() })
+    if assign is .None && label is .None { return Row { shape: .Other, stops: with_tail([], line, 0) } }
+    let value = label.map({ move i => i + 1 })
+    let rest  = (assign ?? value ?? 0) + 1
+    Row { shape: .Binding, stops: with_tail([Stop { place: .Value, word: value }, Stop { place: .Assign, word: assign }], line, rest) }
+}
+
+/// The name before a type or a value. A later label in a list, such as `a, b: 1`, is not one.
+priv fn first_label(line: Line) -> Option<u64> {
+    let found = find(line, 0, { w => w.ends_with(":") || w.ends_with(",") })
+    found.filter({ i => line.words[i].text.ends_with(":") })
+}
+
+/// A block with more than one line has nothing to align.
+priv fn one_line_block(line: Line, shape: Shape) -> Row {
+    let close = closing_brace(line)
+    let open  = find(line, 0, { w => w == "{" })
+    if close is .None || open is .None { return Row { shape: .Other, stops: [] } }
+    let other = find(line, 0, { w => w == "else" })
+    Row { shape, stops: [
+        Stop { place: .Compare, word: only_compare(line, open ?? 0)  }
+        Stop { place: .Open,    word: open                           }
+        Stop { place: .Close,   word: other.map({ move i => i - 1 }) }
+        Stop { place: .Else,    word: other                          }
+        Stop { place: .Close,   word: close                          }
+    ] }
+}
+
+priv fn function(line: Line, at: u64) -> Row {
+    let close   = closing_brace(line)
+    let returns = find(line, at, { w => w == "->" })
+    let needs   = find(line, at, { w => w == "needs" })
+    let fails   = find(line, needs ?? at, { w => w == "fails" })
+    let assign  = find(line, at, { w => w == "=" })
+    // The body is the last pair of braces. The other pairs belong to `needs` and `fails`.
+    let open    = if close is .Some(_) { last_open(line).filter({ i => !is_list(line, i) }) } else { Option<u64>.None }
+    Row { shape: .Function, stops: [
+        Stop { place: .Keyword, word: if line.words[0].text.starts_with("@") { .Some(at) } else { .None } }
+        Stop { place: .Returns, word: returns }
+        Stop { place: .Needs,   word: needs   }
+        Stop { place: .Fails,   word: fails   }
+        Stop { place: .Assign,  word: assign  }
+        Stop { place: .Open,    word: open    }
+        Stop { place: .Close,   word: if open is .Some(_) { close } else { .None } }
+    ] }
+}
+
+priv fn is_list(line: Line, open: u64) -> bool {
+    open > 0 && (line.words[open - 1].text == "needs" || line.words[open - 1].text == "fails")
+}
+
+/// Adds the places that lines share only when all earlier places are equal.
+priv fn with_tail(move stops: Vec<Stop>, line: Line, from: u64) -> Vec<Stop> {
+    let close = closing_brace(line)
+    let open  = if close is .Some(_) { last_open(line) } else { Option<u64>.None }
+    for i in from..line.words.len() {
+        let word = line.words[i]
+        if open == .Some(i) { stops.push(Stop { place: .Open, word: open }) }
+        if close == .Some(i) && open is .Some(o) && o >= from { stops.push(Stop { place: .Close, word: close })   }
+        if word.depth == 0 && word.text == "else"             { stops.push(Stop { place: .Else, word: .Some(i) }) }
+        if i > 0 && word.depth > 0 && word.text.ends_with(":") && line.words[i - 1].text.ends_with(",") {
+            stops.push(Stop { place: .Label(word.text.clone()), word: .Some(i) })
+        }
+    }
+    stops
+}
+
+/// The last word of the code, when it is a brace that the line opened itself.
+priv fn closing_brace(line: Line) -> Option<u64> {
+    let count = code_len(line)
+    if count > 1 && line.words[count - 1].text == "}" && line.words[count - 1].depth == 1 { .Some(count - 1) } else { .None }
+}
+
+priv fn last_open(line: Line) -> Option<u64> {
+    let last: Option<u64> = .None
+    for i in 0..line.words.len() {
+        if line.words[i].depth == 0 && line.words[i].text == "{" { last = .Some(i) }
+    }
+    last
+}
+
+/// `None` when there are two comparisons or more, because their columns have different meanings.
+priv fn only_compare(line: Line, end: u64) -> Option<u64> {
+    let found: Option<u64> = .None
+    for i in 0..end {
+        let word = line.words[i]
+        if word.depth != 0 || !is_one_of(word.text, COMPARE) { continue     }
+        if found      is .Some(_)                            { return .None }
+        found = .Some(i)
+    }
+    found
+}
+
+/// The number of words before a comment at the end of the line.
+pub fn code_len(line: Line) -> u64 { comment_of(line) ?? line.words.len() }
+
+pub fn comment_of(line: Line) -> Option<u64> {
+    let last = line.words.len() - 1
+    if line.words[last].text.starts_with("//") { .Some(last) } else { .None }
+}
+
+/// The first matching word outside all brackets of the line.
+priv fn find(line: Line, from: u64, matches: |str| -> bool) -> Option<u64> {
+    for i in from..line.words.len() {
+        if line.words[i].depth == 0 && matches(line.words[i].text) { return .Some(i) }
+    }
+    .None
+}
+
+priv fn is_one_of(word: str, words: [str]) -> bool { words.any({ w => w == word }) }
