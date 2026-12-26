@@ -13,7 +13,8 @@ test:
 
 # Needs an external display. The screen gets darker, then goes black for a moment.
 # One test at a time, because they share the screen. No cache, because a screen is not a pure function.
-HARDWARE_TESTS := "reads the external" "screen data belongs" "dimming writes" "trial mode" "current screen data" "volume command" "sliders change"
+# The volume tests run before the tests that restart the connection, because the monitor can lose commands after that.
+HARDWARE_TESTS := "reads the external" "screen data belongs" "dimming writes" "volume command" "sliders change" "trial mode" "current screen data"
 test-hardware:
 	for name in $(HARDWARE_TESTS); do BLOOD_NO_VERDICT_CACHE=1 $(BLOOD) test --tag hardware -k "$$name" || exit 1; done
 

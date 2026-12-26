@@ -48,7 +48,8 @@ pub layer MonitorSpeaker: bloody.core.Speaker needs { Audio, Kernel, Cocoa } {
 fn read_monitor_volume(port: u64) -> Option<bloody.core.Reading> needs { Kernel, Cocoa } {
     let .Some(link) = open(port) else { return .None }
     defer Kernel.release(link)
-    for _ in 0..3 {
+    // After a write, the first answers can be empty.
+    for _ in 0..5 {
         if send(link, volume_question()) != 0 { continue }
         Kernel.sleep_us(READ_WAIT_US)
         let answer: Vec<u8> = Vec.filled<u8>(12, 0)

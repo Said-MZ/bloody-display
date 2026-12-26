@@ -17,6 +17,8 @@ These functions have no Apple documentation, and a macOS release can change them
 - Built-in HDMI port of a MacBook Pro with M4: a write changed the value, and a read gave the new value. Measured.
 - USB-C hub with an `AG9421` converter, same monitor: each write reported success, but nothing changed. Reads gave bytes without a valid checksum. BetterDisplay failed too. Measured.
 
+- After a write, the monitor can give one to three empty answers. For about 7 seconds after a restart of the connection, it gave more, and one command was lost. Measured on the built-in HDMI port. A key press in that time can have no effect.
+
 So a successful write proves nothing. The app controls the volume only after a valid answer.
 
 ## Match a display to its connection
