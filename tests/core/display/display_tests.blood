@@ -1,0 +1,9 @@
+/// The mode lists of the menu.
+namespace bloody.core
+
+test "the menu offers each size once and keeps the refresh rate" {
+    let d = Display { id: 2, monitor: LG, name: "LG", built_in: false, current: .Some(SLOW), modes: [SMALL, WIDE, SLOW, SLOW] }
+    assert d.sizes() == [SLOW, SMALL]
+    assert d.rates() == [WIDE, SLOW]
+    assert WIDE.size_label() == "2560 x 1080 HiDPI" && WIDE.rate_label() == "100 Hz"
+}

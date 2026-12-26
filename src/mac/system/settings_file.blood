@@ -1,0 +1,41 @@
+/// Keeps the settings of all monitors in one JSON file.
+namespace bloody.mac
+
+priv const FILE: str = "settings.json"
+
+pub layer JsonSettings(move folder: str): bloody.core.SettingsFile needs { std.sys.Fs, std.sys.Stdio } {
+    fn load() -> Option<Vec<bloody.core.Saved>> {
+        let path = std.path.join(folder, FILE)
+        try {
+            if !std.sys.Fs.exists(path)? { return .Some([]) }
+            .Some(std.json.decode<Vec<bloody.core.Saved>>(std.sys.Fs.read_text(path)?)?)
+        } catch {
+            std.sys.IoError { path: at, kind } => {
+                std.sys.Stdio.eprintln("cannot read $at: $kind")
+                .None
+            }
+            std.json.Bad { .. } | std.Malformed { .. } => if set_aside(path) { .Some([]) } else { .None }
+        }
+    }
+
+    fn save(all: Vec<bloody.core.Saved>) -> bool {
+        try {
+            std.sys.Fs.make_dir_all(folder)?
+            std.sys.Fs.write_atomic(std.path.join(folder, FILE), std.json.encode(all))?
+            true
+        } catch { std.sys.IoError { .. } => false }
+    }
+}
+
+/// Renames a damaged file, so that a later save does not destroy it. False when macOS refuses.
+priv fn set_aside(path: str) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        std.sys.Fs.rename(path, "$path.damaged")?
+        true
+    } catch {
+        std.sys.IoError { path: at, kind } => {
+            std.sys.Stdio.eprintln("cannot move $at: $kind")
+            false
+        }
+    }
+}

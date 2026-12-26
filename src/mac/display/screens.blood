@@ -1,0 +1,98 @@
+/// Reads displays and changes their modes.
+///
+/// The public Quartz functions hide most HiDPI modes, and cannot return to one. So the mode functions are private.
+namespace bloody.mac
+
+priv const MAX_DISPLAYS: u32 = 16
+priv const DESCRIPTION_BYTES: u64 = 0xD4
+/// `kDisplayModeValidFlag | kDisplayModeSafeFlag` in `IOGraphicsTypes.h`.
+priv const USABLE: u32 = 3
+/// `kCGConfigureForAppOnly` and `kCGConfigurePermanently` in `CGDisplayConfiguration.h`.
+priv const FOR_APP_ONLY: u32 = 0
+priv const PERMANENTLY: u32 = 2
+/// `kCGErrorRangeCheck` in `CGError.h`.
+priv const MODE_NOT_FOUND: i32 = 1007
+
+@derive(Copy)
+priv struct NumberedMode { number: i32, mode: bloody.core.Mode }
+
+pub layer QuartzScreens: bloody.core.Screens needs { Quartz, Cocoa } {
+    fn list() -> Vec<bloody.core.Display> {
+        let ids: Vec<u32> = Vec.filled<u32>(MAX_DISPLAYS.to_u64(), 0)
+        let count: u32 = 0
+        if Quartz.online(MAX_DISPLAYS, mut ids, mut count) != 0 { return [] }
+        with_pool() { [display(ids[i.to_u64()]) for i in 0..count] }
+    }
+
+    fn set_mode(id: u32, mode: bloody.core.Mode, persistence: bloody.core.Persistence) fails { bloody.core.Refused } {
+        let modes = modes_of(id)
+        let .Some(i) = modes.find_index({ m => m.mode == mode }) else { fail bloody.core.Refused { code: MODE_NOT_FOUND } }
+        let config: Option<Obj> = .None
+        accept(Quartz.begin(mut config))?
+        let result = Quartz.configure_mode(config, id, modes[i].number)
+        if result != 0 {
+            let _ = Quartz.cancel(config)
+            fail bloody.core.Refused { code: result }
+        }
+        accept(Quartz.complete(config, match persistence { .Trial => FOR_APP_ONLY, .Permanent => PERMANENTLY }))?
+    }
+
+    fn end_trial() { Quartz.restore_permanent() }
+}
+
+/// Fails unless `code` is `kCGErrorSuccess` or `kIOReturnSuccess`.
+priv fn accept(code: i32) fails { bloody.core.Refused } {
+    if code != 0 { fail bloody.core.Refused { code } }
+}
+
+priv fn display(id: u32) -> bloody.core.Display needs { Quartz, Cocoa } {
+    let modes = modes_of(id)
+    let number: i32 = -1
+    let _ = Quartz.mode_number(id, mut number)
+    let current = modes.find_index({ m => m.number == number }).map({ move i => modes[i].mode })
+    bloody.core.Display {
+        id
+        monitor: bloody.core.Monitor { vendor: Quartz.vendor(id), model: Quartz.model(id), serial: Quartz.serial(id) }
+        name: name_of(id)
+        built_in: Quartz.is_built_in(id) != 0
+        current
+        modes: [m.mode for m in modes]
+    }
+}
+
+priv fn modes_of(id: u32) -> Vec<NumberedMode> needs { Quartz } {
+    let count: i32 = 0
+    let _ = Quartz.mode_count(id, mut count)
+    let out: Vec<NumberedMode> = []
+    let raw: Vec<u8> = Vec.filled<u8>(DESCRIPTION_BYTES, 0)
+    for index in 0..count {
+        if Quartz.mode_description(id, index, mut raw, DESCRIPTION_BYTES.to_i32()) != 0 { continue }
+        if decode_mode(raw) is .Some(m) { out.push(m) }
+    }
+    out
+}
+
+/// `None` for a mode that macOS does not mark as valid and safe. `docs/private-api.md` has the memory layout.
+priv fn decode_mode(raw: [u8]) -> Option<NumberedMode> {
+    if raw.len() < DESCRIPTION_BYTES || (std.bytes.load_u32_le(raw, 0xC0) & USABLE) != USABLE { return .None }
+    .Some(NumberedMode {
+        number: std.bytes.load_u32_le(raw, 0).to_i32()
+        mode: bloody.core.Mode {
+            width: std.bytes.load_u32_le(raw, 0x08), height: std.bytes.load_u32_le(raw, 0x0C)
+            pixel_width: std.bytes.load_u32_le(raw, 0xC8), pixel_height: std.bytes.load_u32_le(raw, 0xCC)
+            hz: std.bytes.load_u16_le(raw, 0xBE).to_u32()
+        }
+    })
+}
+
+priv fn name_of(id: u32) -> str needs { Cocoa } {
+    let screens = Cocoa.screens(Cocoa.screen_class())
+    let key = text("NSScreenNumber")
+    for i in 0..Cocoa.count(screens) {
+        let screen = Cocoa.item_at(screens, i)
+        if Cocoa.value_for(Cocoa.screen_description(screen), key) is .Some(number) {
+            if Cocoa.u32_value(number) == id { return text_of(Cocoa.screen_name(screen)) }
+        }
+    }
+    "Display $id"
+}

@@ -1,0 +1,73 @@
+/// Sends DDC/CI commands to a monitor on its video connection.
+namespace bloody.mac
+
+/// The packets, addresses and waits follow the source of m1ddc and MonitorControl.
+priv const MONITOR: u32 = 0x37
+priv const HOST: u32 = 0x51
+priv const VOLUME_CODE: u8 = 0x62
+priv const WRITE_WAIT: std.time.Duration = std.time.millis(10)
+priv const READ_WAIT: std.time.Duration = std.time.millis(50)
+priv const READ_ATTEMPTS: u32 = 5
+priv const ANSWER_BYTES: u64 = 11
+/// The start values of the checksums: the write address and the host address, and the virtual host address `0x50`.
+priv const COMMAND_START: u8 = 0x6E ^ 0x51
+priv const ANSWER_START: u8 = 0x50
+
+priv fn read_monitor_volume(port: u64) -> Option<bloody.core.Reading> needs { Kernel, Cocoa, std.sys.Clock } {
+    let .Some(link) = open(port) else { return .None }
+    defer Kernel.release(link)
+    // After a write, the first answers can be empty.
+    for _ in 0..READ_ATTEMPTS {
+        if send(link, volume_question()) != 0 { continue }
+        std.sys.Clock.sleep(READ_WAIT)
+        let answer: Vec<u8> = Vec.filled<u8>(ANSWER_BYTES, 0)
+        if Kernel.read_monitor(link, MONITOR, HOST, mut answer, ANSWER_BYTES.to_u32()) != 0 { continue }
+        if volume_answer(answer) is .Some(r) { return .Some(r) }
+    }
+    .None
+}
+
+priv fn write_monitor_volume(port: u64, value: u32) needs { Kernel, Cocoa, std.sys.Clock } fails { bloody.core.Refused } {
+    let .Some(link) = open(port) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
+    defer Kernel.release(link)
+    // Monitors can miss one command, so one of two is enough.
+    let first = send(link, volume_command(value))
+    let second = send(link, volume_command(value))
+    if first != 0 { accept(second)? }
+}
+
+priv fn send(link: Obj, packet: Vec<u8>) -> i32 needs { Kernel, std.sys.Clock } {
+    std.sys.Clock.sleep(WRITE_WAIT)
+    Kernel.write_monitor(link, MONITOR, HOST, packet, packet.len().to_u32())
+}
+
+priv fn volume_question() -> Vec<u8> { signed([0x82, 0x01, VOLUME_CODE]) }
+
+priv fn volume_command(value: u32) -> Vec<u8> {
+    let packet: Vec<u8> = [0x84, 0x03, VOLUME_CODE]
+    packet.push_u16_be(value.to_u16())
+    signed(packet)
+}
+
+/// `None` for noise. An adapter that blocks the commands still returns bytes.
+priv fn volume_answer(b: Vec<u8>) -> Option<bloody.core.Reading> {
+    if b.len() < ANSWER_BYTES { return .None }
+    let head = b.view_of()[..5]
+    if !head.eq([0x6E, 0x88, 0x02, 0x00, VOLUME_CODE]) || checksum(ANSWER_START, b.view_of()[..10]) != b[10] { return .None }
+    let max = std.bytes.load_u16_be(b, 6).to_u32()
+    let now = std.bytes.load_u16_be(b, 8).to_u32()
+    if max == 0 || now > max { return .None }
+    .Some(bloody.core.Reading { now, max })
+}
+
+/// The checksum also covers the two addresses, which are not in the packet.
+priv fn signed(move packet: Vec<u8>) -> Vec<u8> {
+    packet.push(checksum(COMMAND_START, packet))
+    packet
+}
+
+priv fn checksum(start: u8, bytes: [u8]) -> u8 {
+    let sum = start
+    for b in bytes { sum ^= b }
+    sum
+}
