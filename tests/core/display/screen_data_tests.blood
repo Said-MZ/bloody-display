@@ -26,7 +26,11 @@ test "one wrong byte is always refused" (seed: u64, mut t: std.Tape) {
 }
 
 test "a random file is refused without a crash" (seed: u64, mut t: std.Tape) {
-    assert ScreenData.parse_file(t.bytes(300)) is .None
+    // The header lets the file reach the later checks.
+    let bytes = HEADER.to_vec()
+    bytes.push_bytes(t.bytes(300))
+    assert ScreenData.parse_file(bytes) is .None
+    assert ScreenData.parse_file(std.bytes.of_str(std.enc.hex_str(bytes))) is .None
     assert ScreenData.parse_file(std.bytes.of_str(t.ascii(300))) is .None
 }
 

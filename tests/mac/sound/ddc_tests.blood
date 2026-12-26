@@ -19,14 +19,23 @@ test "one wrong byte in an answer is always refused" (seed: u64, mut t: std.Tape
     assert volume_answer(answer) is .None
 }
 
-test "an answer never gives a volume above the maximum" (seed: u64, mut t: std.Tape) {
-    let max = t.pick(0x1_0000)
-    let now = t.pick(0x1_0000)
+fn answer_with(now: u64, max: u64) -> Vec<u8> {
     let answer: Vec<u8> = [0x6E, 0x88, 0x02, 0x00, 0x62, 0x00]
     answer.push_u16_be(max.to_u16())
     answer.push_u16_be(now.to_u16())
     answer.push(checksum(ANSWER_START, answer))
-    match volume_answer(answer) {
+    answer
+}
+
+test "the full volume is valid, and a maximum of zero is not" {
+    assert volume_answer(answer_with(100, 100)) == .Some(bloody.core.Reading { now: 100, max: 100 })
+    assert volume_answer(answer_with(0, 0)) is .None
+}
+
+test "an answer never gives a volume above the maximum" (seed: u64, mut t: std.Tape) {
+    let max = t.pick(0x1_0000)
+    let now = t.pick(0x1_0000)
+    match volume_answer(answer_with(now, max)) {
         .Some(r) => assert r.now.to_u64() == now && r.max.to_u64() == max && now <= max && max > 0
         .None => assert now > max || max == 0
     }
