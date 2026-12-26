@@ -27,7 +27,7 @@ make format-check   # changes nothing, and fails when a file is not formatted
 
 A blank line, another indent or a line of another kind ends a group. A line that needs more than 30 extra spaces starts a new group.
 
-Before it writes, the tool checks that the new text has the same words on the same lines, and that a second run changes nothing. If a check fails, or the file has Windows line ends, it does not touch the file. A changed file gets the normal file permissions, and a link becomes a normal file.
+Before it writes, the tool checks that the new text has the same words on the same lines, and that a second run changes nothing. If a check fails, or the file has Windows line ends, it does not touch the file. A changed file gets the normal file permissions, and `make format` skips links.
 
 ## Sources of the rules
 

@@ -14,14 +14,14 @@ test:
 	cd tools/format && $(BLOOD) test
 
 # Our own formatter, until Blood has one. tools/format/README.md tells how to delete it.
-FORMAT = cd tools/format && $(BLOOD) build -o ../../build/format && cd ../.. && find package.blood src tests tools -name '*.blood' -print0 | xargs -0 build/format
+FORMAT = cd tools/format && $(BLOOD) build -o ../../build/format && cd ../.. && find package.blood src tests tools -type f -name '*.blood' -exec build/format $(1) {} +
 format:
 	mkdir -p build
-	$(FORMAT)
+	$(call FORMAT)
 
 format-check:
 	mkdir -p build
-	$(FORMAT) --check
+	$(call FORMAT,--check)
 
 # Needs an external display. The screen gets darker, then goes black for a moment.
 # One test at a time, because they share the screen. No cache, because a screen is not a pure function.
