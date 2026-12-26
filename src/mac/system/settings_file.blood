@@ -3,7 +3,9 @@ namespace bloody.mac
 
 priv const FILE: str = "settings.json"
 
-pub layer JsonSettings(move folder: str): bloody.core.SettingsFile needs { std.sys.Fs, std.sys.Stdio } {
+pub layer JsonSettings(move folder: str): bloody.core.SettingsFile
+    needs { std.sys.Fs, std.sys.Stdio }
+{
     fn load() -> Option<Vec<bloody.core.Saved>> {
         let path = std.path.join(folder, FILE)
         try {
@@ -14,7 +16,11 @@ pub layer JsonSettings(move folder: str): bloody.core.SettingsFile needs { std.s
                 std.sys.Stdio.eprintln("cannot read $at: $kind")
                 .None
             }
-            std.json.Bad { .. } | std.Malformed { .. } => if set_aside(path) { .Some([]) } else { .None }
+            std.json.Bad { .. } | std.Malformed { .. } => if set_aside(path) {
+                .Some([])
+            } else {
+                .None
+            }
         }
     }
 

@@ -24,20 +24,34 @@ service Desk {
 layer Fake(): Desk, Speaker, Screens, ScreenLink, Dialog {
     let state: std.sync.Shared<std.sync.Mutex<Room>> = std.sync.Shared.new_mutex<Room>(Room {})
 
-    fn change_room(edit: fn(mut Room) -> ()) { std.sync.Shared.with_mutex(state, { mut room: Room => edit(mut room) }) }
+    fn change_room(edit: fn(mut Room) -> ()) {
+        std.sync.Shared.with_mutex(state, { mut room: Room => edit(mut room) })
+    }
     fn set_monitor(volume: u32, max: u32) {
         std.sync.Shared.with_mutex(state, { mut room: Room =>
             room.volume = volume
             room.max    = max
         })
     }
-    fn volume() -> u32 { std.sync.Shared.with_mutex(state, { (mut room: Room) -> u32 => room.volume })   }
-    fn writes() -> u64 { std.sync.Shared.with_mutex(state, { (mut room: Room) -> u64 => room.writes })   }
-    fn told()   -> u64 { std.sync.Shared.with_mutex(state, { (mut room: Room) -> u64 => room.messages }) }
+    fn volume() -> u32 {
+        std.sync.Shared.with_mutex(state, { (mut room: Room) -> u32 => room.volume })
+    }
+    fn writes() -> u64 {
+        std.sync.Shared.with_mutex(state, { (mut room: Room) -> u64 => room.writes })
+    }
+    fn told() -> u64 {
+        std.sync.Shared.with_mutex(state, { (mut room: Room) -> u64 => room.messages })
+    }
 
-    fn output()               -> Option<str> { std.sync.Shared.with_mutex(state, { (mut room: Room) -> Option<str> => room.output.clone() }) }
+    fn output() -> Option<str> {
+        std.sync.Shared.with_mutex(state, { (mut room: Room) -> Option<str> =>
+            room.output.clone()
+        })
+    }
     fn read_volume(port: u64) -> Option<Reading> {
-        std.sync.Shared.with_mutex(state, { (mut room: Room) -> Option<Reading> => if room.answers { .Some(Reading { now: room.volume, max: room.max }) } else { .None } })
+        std.sync.Shared.with_mutex(state, { (mut room: Room) -> Option<Reading> =>
+            if room.answers { .Some(Reading { now: room.volume, max: room.max }) } else { .None }
+        })
     }
     fn write_volume(port: u64, value: u32) fails { Refused } {
         let accepted = std.sync.Shared.with_mutex(state, { (mut room: Room) -> bool =>
@@ -50,21 +64,40 @@ layer Fake(): Desk, Speaker, Screens, ScreenLink, Dialog {
     }
 
     fn list() -> Vec<Display> {
-        let names                  = std.sync.Shared.with_mutex(state, { (mut room: Room) -> Vec<str> => room.names.clone() })
+        let names = std.sync.Shared.with_mutex(state, { (mut room: Room) -> Vec<str> =>
+            room.names.clone()
+        })
         let displays: Vec<Display> = []
         for name in names {
-            displays.push(Display { id: displays.len().to_u32() + 1, monitor: Monitor { vendor: 1, model: 2, serial: 3 }, name: name.clone(), built_in: false, current: .None, modes: [] })
+            displays.push(Display {
+                id:       displays.len().to_u32() + 1
+                monitor:  Monitor { vendor: 1, model: 2, serial: 3 }
+                name:     name.clone()
+                built_in: false
+                current:  .None
+                modes:    []
+            })
         }
         displays
     }
     fn set_mode(id: u32, mode: Mode, persistence: Persistence) fails { Refused } {}
     fn end_trial() {}
-    fn port(id: u32)       -> Option<u64>        { if std.sync.Shared.with_mutex(state, { (mut room: Room) -> bool => room.first_has_port }) || id > 1 { .Some(id.to_u64()) } else { .None } }
+    fn port(id: u32) -> Option<u64> {
+        if std.sync.Shared.with_mutex(state, { (mut room: Room) -> bool => room.first_has_port })
+            || id > 1
+        {
+            .Some(id.to_u64())
+        } else {
+            .None
+        }
+    }
     fn current(port: u64)  -> Option<ScreenData> { .None }
-    fn override_with(port: u64, data: ScreenData)              fails { Refused } {}
-    fn restore_factory(port: u64)                              fails { Refused } {}
+    fn override_with(port: u64, data: ScreenData) fails { Refused } {}
+    fn restore_factory(port: u64)                 fails { Refused } {}
     fn keep(question: str) -> bool               { false }
-    fn tell(message: str)                        { std.sync.Shared.with_mutex(state, { mut room: Room => room.messages += 1 }) }
+    fn tell(message: str) {
+        std.sync.Shared.with_mutex(state, { mut room: Room => room.messages += 1 })
+    }
 }
 
 fn ready() -> Volume needs { Speaker, Screens, ScreenLink } {
@@ -113,10 +146,13 @@ test "the app asks a silent monitor again and then stops" {
         Desk.change_room({ mut room => room.answers = false })
         let volume = ready()
         volume.step(1, 0)
-        assert volume.reading is .None && Desk.writes() == 0 && volume.next_check_ms() == .Some(2_000)
+        assert volume.reading is .None
+            && Desk.writes()          == 0
+            && volume.next_check_ms() == .Some(2_000)
         Desk.change_room({ mut room => room.answers = true })
         assert !volume.tick(1_999) && volume.tick(2_000)
-        assert volume.reading == .Some(Reading { now: 40, max: 100 }) && volume.next_check_ms() is .None
+        assert volume.reading == .Some(Reading { now: 40, max: 100 })
+            && volume.next_check_ms() is .None
         Desk.change_room({ mut room => room.answers = false })
         volume.refresh(0)
         for index in 1..5 { assert !volume.tick(index * 2_000) }
@@ -193,7 +229,9 @@ test "the app asks again after a refused command" {
         let volume = ready()
         Desk.change_room({ mut room => room.refuses = true })
         volume.step(1, 0)
-        assert volume.next_check_ms() == .Some(2_000) && volume.tick(2_000) && volume.reading is .Some(_)
+        assert volume.next_check_ms() == .Some(2_000)
+            && volume.tick(2_000)
+            && volume.reading is .Some(_)
     }
 }
 
@@ -222,7 +260,8 @@ test "no order of keys and slider moves leaves the range of the monitor" (seed: 
                 1 => volume.toggle_mute(0)
                 _ => volume.set(tape.pick(0x2_0000).to_u32(), 0)
             }
-            assert Desk.volume() <= max && volume.reading == .Some(Reading { now: Desk.volume(), max })
+            assert Desk.volume() <= max
+                && volume.reading == .Some(Reading { now: Desk.volume(), max })
         }
     }
 }

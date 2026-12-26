@@ -1,7 +1,9 @@
-/// Every macOS function that the app calls. Private functions have their evidence in `docs/private-api.md`.
+/// Every macOS function that the app calls.
+/// Private functions have their evidence in `docs/private-api.md`.
 namespace bloody.mac
 
-/// A Core Foundation or Objective-C object that something else keeps alive: a pool, a parent, or an `Owned`.
+/// A Core Foundation or Objective-C object that something else keeps alive: a pool, a parent, or an
+/// `Owned`.
 @derive(Copy)
 @repr(transparent) pub struct Obj          { priv raw: u64 }
 /// An object that the app must give back once. Blood refuses code that forgets it.
@@ -18,7 +20,8 @@ namespace bloody.mac
 @derive(Copy)
 @repr(C) pub struct ByteRange { pub start: i64, pub length: i64 }
 
-/// Takes over an object that a function wrote to a `mut` parameter, because C cannot write an `Owned`.
+/// Takes over an object that a function wrote to a `mut` parameter, because C cannot write an
+/// `Owned`.
 pub fn Owned.from_out(object: Obj) -> Owned { Owned { raw: object.raw } }
 
 /// The result is valid only until the release.
@@ -37,8 +40,13 @@ pub fn Owned.keep_until_exit(move object: Owned) -> Obj {
 
 /// Displays, modes, color tables and the keyboard tap.
 pub extern service Quartz {
-    fn online(max: u32, @ptr mut ids: [u32], mut count: u32)                      -> i32 = "CGGetOnlineDisplayList";
-    fn at_point(move point: Point, max: u32, @ptr mut ids: [u32], mut count: u32) -> i32 = "CGGetDisplaysWithPoint";
+    fn online(max: u32, @ptr mut ids: [u32], mut count: u32) -> i32 = "CGGetOnlineDisplayList";
+    fn at_point(
+        move point:   Point
+        max:          u32
+        @ptr mut ids: [u32]
+        mut count:    u32
+    ) -> i32 = "CGGetDisplaysWithPoint";
     fn vendor(id: u32)                            -> u32 = "CGDisplayVendorNumber";
     fn model(id: u32)                             -> u32 = "CGDisplayModelNumber";
     fn serial(id: u32)                            -> u32 = "CGDisplaySerialNumber";
@@ -50,17 +58,42 @@ pub extern service Quartz {
     // Private.
     fn mode_count(id: u32, mut count: i32)        -> i32 = "CGSGetNumberOfDisplayModes";
     fn mode_number(id: u32, mut number: i32)      -> i32 = "CGSGetCurrentDisplayMode";
-    fn mode_description(id: u32, index: i32, @ptr mut out: [u8], length: i32) -> i32 = "CGSGetDisplayModeDescriptionOfLength";
-    fn configure_mode(config: Option<Obj>, id: u32, number: i32)              -> i32 = "CGSConfigureDisplayMode";
+    fn mode_description(
+        id:           u32
+        index:        i32
+        @ptr mut out: [u8]
+        length:       i32
+    ) -> i32 = "CGSGetDisplayModeDescriptionOfLength";
+    fn configure_mode(config: Option<Obj>, id: u32, number: i32) -> i32 = "CGSConfigureDisplayMode";
 
     fn table_capacity(id: u32) -> u32 = "CGDisplayGammaTableCapacity";
-    fn read_table(id: u32, capacity: u32, @ptr mut red: [f32], @ptr mut green: [f32], @ptr mut blue: [f32], mut count: u32) -> i32 = "CGGetDisplayTransferByTable";
-    fn write_table(id: u32, size: u32, @ptr red: [f32], @ptr green: [f32], @ptr blue: [f32]) -> i32 = "CGSetDisplayTransferByTable";
+    fn read_table(
+        id:             u32
+        capacity:       u32
+        @ptr mut red:   [f32]
+        @ptr mut green: [f32]
+        @ptr mut blue:  [f32]
+        mut count:      u32
+    ) -> i32 = "CGGetDisplayTransferByTable";
+    fn write_table(
+        id:         u32
+        size:       u32
+        @ptr red:   [f32]
+        @ptr green: [f32]
+        @ptr blue:  [f32]
+    ) -> i32 = "CGSetDisplayTransferByTable";
     fn restore_tables() = "CGDisplayRestoreColorSyncSettings";
 
     fn is_trusted(options: Option<Obj>) -> bool = "AXIsProcessTrustedWithOptions";
-    fn create_tap(location: u32, place: u32, options: u32, mask: u64, callback: std.ffi.CFn<fn(Option<std.ffi.Ptr<u8>>, u32, Obj, std.ffi.MutPtr<Inbox>) -> Option<Obj>>, inbox: std.ffi.MutPtr<Inbox>) -> Option<Owned> = "CGEventTapCreate";
-    fn enable_tap(tap: Obj, on: bool) = "CGEventTapEnable";
+    fn create_tap(
+        location: u32
+        place:    u32
+        options:  u32
+        mask:     u64
+        callback: std.ffi.CFn<fn(Option<std.ffi.Ptr<u8>>, u32, Obj, std.ffi.MutPtr<Inbox>) -> Option<Obj>>
+        inbox:    std.ffi.MutPtr<Inbox>
+    ) -> Option<Owned> = "CGEventTapCreate";
+    fn enable_tap(tap: Obj, on: bool)               = "CGEventTapEnable";
     fn event_field(event: Obj, field: u32) -> i64   = "CGEventGetIntegerValueField";
     fn event_location(event: Obj)          -> Point = "CGEventGetLocation";
 }
@@ -69,43 +102,108 @@ pub extern service Quartz {
 pub extern service Kernel {
     /// Only for `find_services`, which takes the result over.
     fn matching(class: std.ffi.CStr) -> Option<Obj> = "IOServiceMatching";
-    fn find_services(port: u32, matching: Option<Obj>, mut iterator: u32) -> i32 = "IOServiceGetMatchingServices";
-    fn next(iterator: u32)                             -> u32           = "IOIteratorNext";
-    fn close(object: u32)                              -> i32           = "IOObjectRelease";
-    fn path_of(entry: u32, plane: std.ffi.CStr)        -> Option<Owned> = "IORegistryEntryCopyPath";
+    fn find_services(
+        port:         u32
+        matching:     Option<Obj>
+        mut iterator: u32
+    ) -> i32 = "IOServiceGetMatchingServices";
+    fn next(iterator: u32)                      -> u32           = "IOIteratorNext";
+    fn close(object: u32)                       -> i32           = "IOObjectRelease";
+    fn path_of(entry: u32, plane: std.ffi.CStr) -> Option<Owned> = "IORegistryEntryCopyPath";
     // Private.
-    fn display_info(id: u32)                           -> Option<Owned> = "CoreDisplay_DisplayCreateInfoDictionary";
-    fn open_link(allocator: Option<Obj>, service: u32) -> Option<Owned> = "IOAVServiceCreateWithService";
-    fn copy_screen_data(link: Owned, mut data: Option<Obj>)       -> i32 = "IOAVServiceCopyEDID";
-    fn set_screen_data(link: Owned, mode: u32, data: Option<Obj>) -> i32 = "IOAVServiceSetVirtualEDIDMode";
+    fn display_info(id: u32) -> Option<Owned> = "CoreDisplay_DisplayCreateInfoDictionary";
+    fn open_link(
+        allocator: Option<Obj>
+        service:   u32
+    ) -> Option<Owned> = "IOAVServiceCreateWithService";
+    fn copy_screen_data(link: Owned, mut data: Option<Obj>) -> i32 = "IOAVServiceCopyEDID";
+    fn set_screen_data(
+        link: Owned
+        mode: u32
+        data: Option<Obj>
+    ) -> i32 = "IOAVServiceSetVirtualEDIDMode";
 
-    fn write_monitor(link: Owned, chip: u32, address: u32, @ptr bytes: [u8], length: u32)  -> i32 = "IOAVServiceWriteI2C";
-    fn read_monitor(link: Owned, chip: u32, address: u32, @ptr mut out: [u8], length: u32) -> i32 = "IOAVServiceReadI2C";
+    fn write_monitor(
+        link:       Owned
+        chip:       u32
+        address:    u32
+        @ptr bytes: [u8]
+        length:     u32
+    ) -> i32 = "IOAVServiceWriteI2C";
+    fn read_monitor(
+        link:         Owned
+        chip:         u32
+        address:      u32
+        @ptr mut out: [u8]
+        length:       u32
+    ) -> i32 = "IOAVServiceReadI2C";
 
     /// Only `Owned.release` calls it.
     priv fn release_raw(object: Obj) = "CFRelease";
-    fn make_data(allocator: Option<Obj>, @ptr bytes: [u8], length: i64) -> Option<Owned> = "CFDataCreate";
+    fn make_data(
+        allocator:  Option<Obj>
+        @ptr bytes: [u8]
+        length:     i64
+    ) -> Option<Owned> = "CFDataCreate";
     fn data_length(data: Owned) -> i64 = "CFDataGetLength";
     fn data_bytes(data: Owned, move range: ByteRange, @ptr mut out: [u8]) = "CFDataGetBytes";
     fn main_run_loop()          -> Obj = "CFRunLoopGetMain";
-    fn make_source(allocator: Option<Obj>, port: Obj, order: i64) -> Option<Owned> = "CFMachPortCreateRunLoopSource";
-    fn add_source(run_loop: Obj, source: Obj, mode: Obj)                           = "CFRunLoopAddSource";
+    fn make_source(
+        allocator: Option<Obj>
+        port:      Obj
+        order:     i64
+    ) -> Option<Owned> = "CFMachPortCreateRunLoopSource";
+    fn add_source(run_loop: Obj, source: Obj, mode: Obj) = "CFRunLoopAddSource";
     fn alert(
-        timeout: f64, flags: u64, icon: Option<Obj>, sound: Option<Obj>, localization: Option<Obj>
-        header:  Obj, message: Obj, first: Obj, second: Option<Obj>, third: Option<Obj>, mut response: u64
+        timeout:      f64
+        flags:        u64
+        icon:         Option<Obj>
+        sound:        Option<Obj>
+        localization: Option<Obj>
+        header:       Obj
+        message:      Obj
+        first:        Obj
+        second:       Option<Obj>
+        third:        Option<Obj>
+        mut response: u64
     ) -> i32 = "CFUserNotificationDisplayAlert";
     fn notice(
-        timeout: f64, flags: u64, icon: Option<Obj>, sound: Option<Obj>, localization: Option<Obj>
-        header:  Obj, message: Obj, button: Obj
+        timeout:      f64
+        flags:        u64
+        icon:         Option<Obj>
+        sound:        Option<Obj>
+        localization: Option<Obj>
+        header:       Obj
+        message:      Obj
+        button:       Obj
     ) -> i32 = "CFUserNotificationDisplayNotice";
 }
 
 /// The current audio output. `has` returns a `Boolean`, which is one byte.
 pub extern service Audio {
     fn has(object: u32, property: Property) -> u8 = "AudioObjectHasProperty";
-    fn read_id(object: u32, property: Property, qualifier_size: u32, qualifier: Option<std.ffi.Ptr<u8>>, mut size: u32, mut out: u32)             -> i32 = "AudioObjectGetPropertyData";
-    fn read_object(object: u32, property: Property, qualifier_size: u32, qualifier: Option<std.ffi.Ptr<u8>>, mut size: u32, mut out: Option<Obj>) -> i32 = "AudioObjectGetPropertyData";
-    fn listen(object: u32, property: Property, callback: std.ffi.CFn<fn(u32, u32, Option<std.ffi.Ptr<u8>>, Obj) -> i32>, receiver: Obj)           -> i32 = "AudioObjectAddPropertyListener";
+    fn read_id(
+        object:         u32
+        property:       Property
+        qualifier_size: u32
+        qualifier:      Option<std.ffi.Ptr<u8>>
+        mut size:       u32
+        mut out:        u32
+    ) -> i32 = "AudioObjectGetPropertyData";
+    fn read_object(
+        object:         u32
+        property:       Property
+        qualifier_size: u32
+        qualifier:      Option<std.ffi.Ptr<u8>>
+        mut size:       u32
+        mut out:        Option<Obj>
+    ) -> i32 = "AudioObjectGetPropertyData";
+    fn listen(
+        object:   u32
+        property: Property
+        callback: std.ffi.CFn<fn(u32, u32, Option<std.ffi.Ptr<u8>>, Obj) -> i32>
+        receiver: Obj
+    ) -> i32 = "AudioObjectAddPropertyListener";
 }
 
 /// The menu bar, the event loop, and small Foundation helpers.
@@ -113,30 +211,40 @@ pub extern service Cocoa {
     fn push_pool()                  -> Pool     = "objc_autoreleasePoolPush";
     fn pop_pool(pool: Pool)                     = "objc_autoreleasePoolPop";
     fn selector(name: std.ffi.CStr) -> Selector = "sel_registerName";
-    fn make_class(parent: Class, name: std.ffi.CStr, extra: u64) -> Option<Class> = "objc_allocateClassPair";
+    fn make_class(
+        parent: Class
+        name:   std.ffi.CStr
+        extra:  u64
+    ) -> Option<Class> = "objc_allocateClassPair";
     fn register_class(class: Class) = "objc_registerClassPair";
-    fn add_method(class: Class, name: Selector, body: std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>, types: std.ffi.CStr) -> bool = "class_addMethod";
+    fn add_method(
+        class: Class
+        name:  Selector
+        body:  std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>
+        types: std.ffi.CStr
+    ) -> bool = "class_addMethod";
     /// The extra bytes start at zero, and stay as long as the object.
     fn make_instance(class: Class, extra: u64) -> Owned                 = "class_createInstance";
     fn extra_bytes(object: Obj)                -> std.ffi.MutPtr<Inbox> = "object_getIndexedIvars";
 
     fn retain(object: Obj) -> Owned = "objc_retain";
-    @objc("performSelectorOnMainThread:withObject:waitUntilDone:") fn on_main(object: Obj, action: Selector, argument: Option<Obj>, wait: bool);
+    @objc("performSelectorOnMainThread:withObject:waitUntilDone:")
+    fn on_main(object: Obj, action: Selector, argument: Option<Obj>, wait: bool);
 
     @objc_class("NSObject")                fn object_class()                           -> Class;
     @objc_class("NSString")                fn string_class()                           -> Class;
     @objc("stringWithUTF8String:")         fn string(class: Class, text: std.ffi.CStr) -> Obj;
-    @objc("UTF8String")                    fn utf8(text: Obj)                          -> std.ffi.CStr;
-    @objc_class("NSNumber")                fn number_class()                           -> Class;
-    @objc("numberWithBool:")               fn number(class: Class, value: bool)        -> Obj;
-    @objc("unsignedIntValue")              fn u32_value(number: Obj)                   -> u32;
-    @objc_class("NSDictionary")            fn dictionary_class()                       -> Class;
+    @objc("UTF8String")                    fn utf8(text: Obj)                   -> std.ffi.CStr;
+    @objc_class("NSNumber")                fn number_class()                    -> Class;
+    @objc("numberWithBool:")               fn number(class: Class, value: bool) -> Obj;
+    @objc("unsignedIntValue")              fn u32_value(number: Obj)            -> u32;
+    @objc_class("NSDictionary")            fn dictionary_class()                -> Class;
     @objc("dictionaryWithObject:forKey:")  fn dictionary(class: Class, value: Obj, key: Obj) -> Obj;
-    @objc("objectForKey:")                 fn value_for(dictionary: Obj, key: Obj)           -> Option<Obj>;
-    @objc("count")                         fn count(list: Obj)                               -> u64;
-    @objc("objectAtIndex:")                fn item_at(list: Obj, index: u64)                 -> Obj;
-    @objc_class("NSDate")                  fn date_class()                        -> Class;
-    @objc("dateWithTimeIntervalSinceNow:") fn date_in(class: Class, seconds: f64) -> Obj;
+    @objc("objectForKey:")                 fn value_for(dictionary: Obj, key: Obj) -> Option<Obj>;
+    @objc("count")                         fn count(list: Obj)                     -> u64;
+    @objc("objectAtIndex:")                fn item_at(list: Obj, index: u64)       -> Obj;
+    @objc_class("NSDate")                  fn date_class()                         -> Class;
+    @objc("dateWithTimeIntervalSinceNow:") fn date_in(class: Class, seconds: f64)  -> Obj;
 
     @objc_class("NSScreen")    fn screen_class()                  -> Class;
     @objc("screens")           fn screens(class: Class)           -> Obj;
@@ -148,12 +256,26 @@ pub extern service Cocoa {
     @objc("setActivationPolicy:")       fn set_policy(app: Obj, policy: i64) -> bool;
     @objc("finishLaunching")            fn finish_launching(app: Obj);
     @objc("activateIgnoringOtherApps:") fn activate(app: Obj, ignore: bool);
-    @objc("nextEventMatchingMask:untilDate:inMode:dequeue:") fn next_event(app: Obj, mask: u64, until: Obj, mode: Obj, dequeue: bool) -> Option<Obj>;
+    @objc("nextEventMatchingMask:untilDate:inMode:dequeue:")
+    fn next_event(app: Obj, mask: u64, until: Obj, mode: Obj, dequeue: bool) -> Option<Obj>;
     @objc("sendEvent:")         fn send_event(app: Obj, event: Obj);
     @objc("postEvent:atStart:") fn post_event(app: Obj, event: Obj, at_start: bool);
-    @objc_class("NSEvent")      fn event_class() -> Class;
-    @objc("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:")
-    fn make_event(class: Class, kind: u64, move at: Point, flags: u64, time: f64, window: i64, context: Option<Obj>, subtype: i16, data1: i64, data2: i64) -> Obj;
+    @objc_class("NSEvent")      fn event_class()                             -> Class;
+    @objc(
+        "otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"
+    )
+    fn make_event(
+        class:   Class
+        kind:    u64
+        move at: Point
+        flags:   u64
+        time:    f64
+        window:  i64
+        context: Option<Obj>
+        subtype: i16
+        data1:   i64
+        data2:   i64
+    ) -> Obj;
     @objc("eventWithCGEvent:") fn event_from(class: Class, event: Obj) -> Option<Obj>;
     @objc("subtype")           fn event_subtype(event: Obj)            -> i16;
     @objc("data1")             fn event_data(event: Obj)               -> i64;
@@ -166,7 +288,8 @@ pub extern service Cocoa {
     @objc_class("NSImage")         fn image_class()                        -> Class;
     /// A file in the resources of the app. macOS recolors it, because its name ends in `Template`.
     @objc("imageNamed:")           fn image_named(class: Class, name: Obj) -> Option<Obj>;
-    @objc("imageWithSystemSymbolName:accessibilityDescription:") fn symbol(class: Class, name: Obj, description: Obj) -> Option<Obj>;
+    @objc("imageWithSystemSymbolName:accessibilityDescription:")
+    fn symbol(class: Class, name: Obj, description: Obj)     -> Option<Obj>;
     @objc_class("NSMenu")         fn menu_class()            -> Class;
     @objc_class("NSMenuItem")     fn item_class()            -> Class;
     @objc("new")                  fn make(class: Class)      -> Owned;
@@ -198,20 +321,22 @@ pub extern service Cocoa {
     @objc_class("NSImageView")      fn image_view_class()                       -> Class;
     @objc("imageViewWithImage:")    fn image_view(class: Class, image: Obj)     -> Obj;
     @objc_class("NSSlider")         fn slider_class()                           -> Class;
-    @objc("sliderWithValue:minValue:maxValue:target:action:") fn slider(class: Class, value: f64, min: f64, max: f64, target: Obj, action: Selector) -> Obj;
-    @objc("doubleValue")            fn double_value(control: Obj)           -> f64;
+    @objc("sliderWithValue:minValue:maxValue:target:action:")
+    fn slider(class: Class, value: f64, min: f64, max: f64, target: Obj, action: Selector) -> Obj;
+    @objc("doubleValue")            fn double_value(control: Obj)                          -> f64;
     @objc("setDoubleValue:")        fn set_double_value(control: Obj, value: f64);
     @objc("cell")                   fn cell(control: Obj)                   -> Obj;
     @objc("representedObject")      fn represented(cell: Obj)               -> Obj;
     @objc("setRepresentedObject:")  fn set_represented(cell: Obj, object: Obj);
     @objc("numberWithUnsignedInt:") fn u32_number(class: Class, value: u32) -> Obj;
 
-    @objc_class("NSNotificationCenter")        fn center_class()                   -> Class;
-    @objc("defaultCenter")                     fn default_center(class: Class)     -> Obj;
-    @objc_class("NSWorkspace")                 fn workspace_class()                -> Class;
-    @objc("sharedWorkspace")                   fn workspace(class: Class)          -> Obj;
-    @objc("notificationCenter")                fn workspace_center(workspace: Obj) -> Obj;
-    @objc("addObserver:selector:name:object:") fn observe(center: Obj, observer: Obj, action: Selector, name: Obj, object: Option<Obj>);
+    @objc_class("NSNotificationCenter") fn center_class()                   -> Class;
+    @objc("defaultCenter")              fn default_center(class: Class)     -> Obj;
+    @objc_class("NSWorkspace")          fn workspace_class()                -> Class;
+    @objc("sharedWorkspace")            fn workspace(class: Class)          -> Obj;
+    @objc("notificationCenter")         fn workspace_center(workspace: Obj) -> Obj;
+    @objc("addObserver:selector:name:object:")
+    fn observe(center: Obj, observer: Obj, action: Selector, name: Obj, object: Option<Obj>);
 
     @objc_class("NSOpenPanel") fn panel_class()            -> Class;
     @objc("openPanel")         fn open_panel(class: Class) -> Obj;
@@ -219,11 +344,12 @@ pub extern service Cocoa {
     @objc("URL")               fn url(panel: Obj)          -> Option<Obj>;
     @objc("path")              fn url_path(url: Obj)       -> Option<Obj>;
 
-    @objc_class("SMAppService")        fn login_class()              -> Class;
-    @objc("mainAppService")            fn login_item(class: Class)   -> Obj;
-    @objc("status")                    fn login_status(service: Obj) -> i64;
-    @objc("registerAndReturnError:")   fn register_login(service: Obj, error: Option<Obj>)   -> bool;
-    @objc("unregisterAndReturnError:") fn unregister_login(service: Obj, error: Option<Obj>) -> bool;
+    @objc_class("SMAppService")      fn login_class()              -> Class;
+    @objc("mainAppService")          fn login_item(class: Class)   -> Obj;
+    @objc("status")                  fn login_status(service: Obj) -> i64;
+    @objc("registerAndReturnError:") fn register_login(service: Obj, error: Option<Obj>) -> bool;
+    @objc("unregisterAndReturnError:")
+    fn unregister_login(service: Obj, error: Option<Obj>) -> bool;
 }
 
 /// The run loop mode of the event loop. An open menu uses another one.

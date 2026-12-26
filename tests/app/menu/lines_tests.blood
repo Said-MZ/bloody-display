@@ -1,30 +1,48 @@
 /// What the menu shows for one external display.
 namespace bloody.app
 
-const WIDE: bloody.core.Mode = bloody.core.Mode { width: 2560, height: 1080, pixel_width: 5120, pixel_height: 2160, hz: 100 }
+const WIDE: bloody.core.Mode = bloody.core.Mode {
+    width:        2560
+    height:       1080
+    pixel_width:  5120
+    pixel_height: 2160
+    hz:           100
+}
 
-layer OneDisplay: bloody.core.Speaker, bloody.core.Screens, bloody.core.ScreenLink, bloody.core.ColorTables, bloody.core.SettingsFile, bloody.core.Dialog {
+layer OneDisplay: bloody.core.Speaker, bloody.core.Screens, bloody.core.ScreenLink,
+bloody.core.ColorTables, bloody.core.SettingsFile, bloody.core.Dialog
+{
     fn list() -> Vec<bloody.core.Display> {
         [bloody.core.Display {
-            id:      2, monitor: bloody.core.Monitor { vendor: 1, model: 2, serial: 3 }, name: "LG", built_in: false
-            current: .Some(WIDE), modes: [WIDE, bloody.core.Mode { hz: 60, ..WIDE }]
+            id:       2
+            monitor:  bloody.core.Monitor { vendor: 1, model: 2, serial: 3 }
+            name:     "LG"
+            built_in: false
+            current:  .Some(WIDE)
+            modes:    [WIDE, bloody.core.Mode { hz: 60, ..WIDE }]
         }]
     }
-    fn output()                          -> Option<str>                    { .Some("LG") }
-    fn read_volume(port: u64)            -> Option<bloody.core.Reading>    { .Some(bloody.core.Reading { now: 40, max: 100 }) }
+    fn output()               -> Option<str> { .Some("LG") }
+    fn read_volume(port: u64) -> Option<bloody.core.Reading> {
+        .Some(bloody.core.Reading { now: 40, max: 100 })
+    }
     fn write_volume(port: u64, value: u32) {}
     fn set_mode(id: u32, mode: bloody.core.Mode, persistence: bloody.core.Persistence) {}
     fn end_trial() {}
-    fn port(id: u32)                     -> Option<u64>                    { .Some(0) }
-    fn current(port: u64)                -> Option<bloody.core.ScreenData> { .None    }
+    fn port(id: u32)      -> Option<u64>                    { .Some(0) }
+    fn current(port: u64) -> Option<bloody.core.ScreenData> { .None    }
     fn override_with(port: u64, data: bloody.core.ScreenData) {}
     fn restore_factory(port: u64) {}
-    fn read(id: u32)                     -> Vec<f32>                       { []       }
+    fn read(id: u32)      -> Vec<f32>                       { []       }
     fn write(id: u32, table: Vec<f32>) {}
     fn reset() {}
-    fn load()                            -> Option<Vec<bloody.core.Saved>> { .Some([bloody.core.Saved { monitor: "1-2-3", brightness: 8, screen_data: "", automatic: false }]) }
-    fn save(all: Vec<bloody.core.Saved>) -> bool                           { true  }
-    fn keep(question: str)               -> bool                           { false }
+    fn load()             -> Option<Vec<bloody.core.Saved>> {
+        .Some([
+            bloody.core.Saved { monitor: "1-2-3", brightness: 8, screen_data: "", automatic: false }
+        ])
+    }
+    fn save(all: Vec<bloody.core.Saved>) -> bool { true  }
+    fn keep(question: str)               -> bool { false }
     fn tell(message: str) {}
 }
 
@@ -33,11 +51,16 @@ test "the menu shows the state of an external display" {
         let controller = bloody.core.Controller.start()
         controller.refresh(0)
         let volume = bloody.core.Volume.new()
-        assert menu_lines(controller, volume, AppState { has_keys: false, at_login: true }).len() == 9
+        assert menu_lines(
+            controller,
+            volume,
+            AppState { has_keys: false, at_login: true }
+        ).len() == 9
         volume.refresh(0)
         let lines = menu_lines(controller, volume, AppState { has_keys: false, at_login: true })
         assert [line.title.clone() for line in lines] == [
-            "LG", "Brightness", "Resolution", "Refresh rate", "Screen shape", "", "Volume", "Mute", ""
+            "LG", "Brightness", "Resolution", "Refresh rate", "Screen shape", "", "Volume", "Mute",
+            ""
             "Allow the brightness and volume keys…", "Open at login", "Quit Bloody Display"
         ]
         assert lines[1].slider == .Some(Slider { target: .Brightness(2), now: 8, min: 2, max: 16 })
@@ -46,6 +69,10 @@ test "the menu shows the state of an external display" {
         assert lines[3].children[0].checked && !lines[3].children[1].checked
         assert lines[4].children.len()                            == 2
         assert lines[10].checked && !lines[7].checked
-        assert menu_lines(controller, volume, AppState { has_keys: true, at_login: true }).len() == lines.len() - 1
+        assert menu_lines(
+            controller,
+            volume,
+            AppState { has_keys: true, at_login: true }
+        ).len() == lines.len() - 1
     }
 }

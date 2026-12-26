@@ -29,7 +29,11 @@ pub fn ScreenData.parse_file(contents: [u8]) -> Option<ScreenData> {
         if byte > 127               { return .None }
         digits.push_scalar(byte.to_u32())
     }
-    try { ScreenData.parse(std.enc.hex_decode_vec(digits)?) } catch { std.Malformed { .. } => .None }
+    try {
+        ScreenData.parse(std.enc.hex_decode_vec(digits)?)
+    } catch {
+        std.Malformed { .. } => .None
+    }
 }
 
 pub fn ScreenData.bytes(data: ScreenData) -> Vec<u8> { data.bytes.clone() }

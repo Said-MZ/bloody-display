@@ -15,7 +15,8 @@ priv struct Check { priv monitor: Monitor, priv port: u64, priv at_ms: u64 }
 pub struct Controller {
     pub displays:  Vec<Display>
     priv settings: Settings
-    /// The original color tables of the external displays. A slider can dim a display before `dim` runs.
+    /// The original color tables of the external displays.
+    /// A slider can dim a display before `dim` runs.
     priv tables:   Map<u32, Vec<f32>>
     priv dimmed:   bool
     /// The key is the port, because two monitors can be equal.
@@ -24,17 +25,28 @@ pub struct Controller {
 }
 
 pub fn Controller.start() -> Controller needs { SettingsFile, Dialog } {
-    Controller { displays: [], settings: Settings.load(), tables: [], dimmed: false, attempts: [], checks: [] }
+    Controller {
+        displays: []
+        settings: Settings.load()
+        tables:   []
+        dimmed:   false
+        attempts: []
+        checks:   []
+    }
 }
 
-/// Call it on wake, before the refresh. Displays need time to return, and an old failure says nothing now.
+/// Call it on wake, before the refresh.
+/// Displays need time to return, and an old failure says nothing now.
 pub fn Controller.wake(mut controller: Controller, now_ms: u64) {
     controller.attempts = []
     for check in mut controller.checks { check.at_ms = now_ms + CHECK_DELAY_MS }
 }
 
-/// Reads the displays again, then applies the saved state. Call it at start, on wake and on every screen change.
-pub fn Controller.refresh(mut controller: Controller, now_ms: u64) needs { Screens, ScreenLink, ColorTables, Dialog } {
+/// Reads the displays again, then applies the saved state.
+/// Call it at start, on wake and on every screen change.
+pub fn Controller.refresh(mut controller: Controller, now_ms: u64)
+    needs { Screens, ScreenLink, ColorTables, Dialog }
+{
     controller.displays = Screens.list()
     controller.apply_dimming()
     for index in 0..controller.displays.len() {
@@ -62,7 +74,9 @@ pub fn Controller.next_check_ms(controller: Controller) -> Option<u64> {
 }
 
 /// Removes automatic screen data when its display did not come back.
-pub fn Controller.tick(mut controller: Controller, now_ms: u64) needs { Screens, ScreenLink, SettingsFile, Dialog } {
+pub fn Controller.tick(mut controller: Controller, now_ms: u64)
+    needs { Screens, ScreenLink, SettingsFile, Dialog }
+{
     let due: Vec<Check> = [check for check in controller.checks if now_ms >= check.at_ms]
     if due.is_empty() { return }
     controller.checks.retain { check => now_ms < check.at_ms }
@@ -77,25 +91,35 @@ pub fn Controller.tick(mut controller: Controller, now_ms: u64) needs { Screens,
     }
 }
 
-pub fn Controller.saved(controller: Controller, monitor: Monitor) -> Saved { controller.settings.get(monitor) }
+pub fn Controller.saved(controller: Controller, monitor: Monitor) -> Saved {
+    controller.settings.get(monitor)
+}
 
 // Brightness
 
-pub fn Controller.set_brightness(mut controller: Controller, id: u32, level: u32) needs { ColorTables, SettingsFile, Dialog } {
+pub fn Controller.set_brightness(mut controller: Controller, id: u32, level: u32)
+    needs { ColorTables, SettingsFile, Dialog }
+{
     let .Some(monitor) = controller.external_monitor(id) else { return }
     let allowed        = clamp_level(level)
     let saved          = controller.saved(monitor)
     if saved.brightness == allowed { return }
     controller.settings.put(Saved { brightness: allowed, ..saved })
-    let has_table = match controller.tables.get_view(id) { .Some(table) => !table.is_empty(), .None => false }
+    let has_table = match controller.tables.get_view(id) {
+        .Some(table) => !table.is_empty()
+        .None        => false
+    }
     if has_table { return controller.dim(id, allowed) }
-    // macOS gave no table before. A slider can have dimmed the picture, so start from the macOS tables.
+    // macOS gave no table before.
+    // A slider can have dimmed the picture, so start from the macOS tables.
     controller.dimmed = true
     controller.apply_dimming()
 }
 
 /// Does nothing for the built-in display, because macOS controls it.
-pub fn Controller.step_brightness(mut controller: Controller, id: u32, by: i32) needs { ColorTables, SettingsFile, Dialog } {
+pub fn Controller.step_brightness(mut controller: Controller, id: u32, by: i32)
+    needs { ColorTables, SettingsFile, Dialog }
+{
     let .Some(monitor) = controller.external_monitor(id) else { return }
     let level          = clamp_level(controller.saved(monitor).brightness).to_i32() + by
     controller.set_brightness(id, std.num.max(level, 0).to_u32())
@@ -134,22 +158,35 @@ priv fn clamp_level(level: u32) -> u32 { std.num.clamp(level, DIMMEST, FULL) }
 
 // Resolution and refresh rate
 
-pub fn Controller.set_mode(mut controller: Controller, id: u32, mode: Mode) needs { Screens, Dialog } {
-    let .Some(index)    = controller.displays.find_index({ display => display.id == id }) else { return }
+pub fn Controller.set_mode(mut controller: Controller, id: u32, mode: Mode)
+    needs { Screens, Dialog }
+{
+    let .Some(index) = controller.displays.find_index({ display => display.id == id }) else {
+        return
+    }
     let monitor         = controller.displays[index].monitor
     let .Some(previous) = controller.displays[index].current else { return }
     if mode == previous                        { return }
     if !change_mode(id, monitor, mode, .Trial) { return }
     let keep = Dialog.keep("Keep ${mode.size_label()} at ${mode.rate_label()}?")
-    if !change_mode(id, monitor, if keep { mode } else { previous }, .Permanent) { Screens.end_trial() }
+    if !change_mode(id, monitor, if keep { mode } else { previous }, .Permanent) {
+        Screens.end_trial()
+    }
 }
 
-/// The display can have a new ID after a change. The ID comes first, because two monitors can be equal.
-priv fn change_mode(id: u32, monitor: Monitor, mode: Mode, persistence: Persistence) -> bool needs { Screens, Dialog } {
-    let displays     = Screens.list()
-    let same_id      = displays.find_index({ display => display.id == id && display.monitor == monitor })
-    let found        = if same_id is .Some(_) { same_id } else { displays.find_index({ display => display.monitor == monitor }) }
-    let .Some(index) = found                              else {
+/// The display can have a new ID after a change.
+/// The ID comes first, because two monitors can be equal.
+priv fn change_mode(id: u32, monitor: Monitor, mode: Mode, persistence: Persistence) -> bool
+    needs { Screens, Dialog }
+{
+    let displays = Screens.list()
+    let same_id = displays.find_index({ display => display.id == id && display.monitor == monitor })
+    let found   = if same_id is .Some(_) {
+        same_id
+    } else {
+        displays.find_index({ display => display.monitor == monitor })
+    }
+    let .Some(index) = found else {
         Dialog.tell("The app cannot find the screen, so macOS keeps its last permanent mode.")
         return false
     }
@@ -158,7 +195,9 @@ priv fn change_mode(id: u32, monitor: Monitor, mode: Mode, persistence: Persiste
         true
     } catch {
         Refused { code } => {
-            Dialog.tell("macOS did not accept ${mode.size_label()} at ${mode.rate_label()} (error $code).")
+            Dialog.tell(
+                "macOS did not accept ${mode.size_label()} at ${mode.rate_label()} (error $code)."
+            )
             false
         }
     }
@@ -167,23 +206,33 @@ priv fn change_mode(id: u32, monitor: Monitor, mode: Mode, persistence: Persiste
 // Screen shape
 
 /// Remembers the shape that the screen has now, and applies it again each time the screen loses it.
-pub fn Controller.save_shape(mut controller: Controller, id: u32) needs { ScreenLink, SettingsFile, Dialog } {
+pub fn Controller.save_shape(mut controller: Controller, id: u32)
+    needs { ScreenLink, SettingsFile, Dialog }
+{
     let .Some(monitor) = controller.external_monitor(id) else { return }
-    let .Some(port)    = ScreenLink.port(id)             else { return Dialog.tell("The Mac cannot read the data of this screen.") }
-    let .Some(data)    = ScreenLink.current(port)        else { return Dialog.tell("The Mac cannot read the data of this screen.") }
-    let saved          = controller.saved(monitor)
+    let .Some(port)    = ScreenLink.port(id) else {
+        return Dialog.tell("The Mac cannot read the data of this screen.")
+    }
+    let .Some(data) = ScreenLink.current(port) else {
+        return Dialog.tell("The Mac cannot read the data of this screen.")
+    }
+    let saved = controller.saved(monitor)
     controller.settings.put(Saved { screen_data: data.to_hex(), automatic: true, ..saved })
 }
 
 /// Tries screen data from a file. It stays only when the user confirms the picture.
-pub fn Controller.import_shape(mut controller: Controller, id: u32, contents: [u8]) needs { ScreenLink, SettingsFile, Dialog } {
+pub fn Controller.import_shape(mut controller: Controller, id: u32, contents: [u8])
+    needs { ScreenLink, SettingsFile, Dialog }
+{
     let .Some(monitor) = controller.external_monitor(id) else { return }
     let .Some(data)    = ScreenData.parse_file(contents) else {
         return Dialog.tell("This file does not contain valid screen data.")
     }
     if data.monitor() != monitor { return Dialog.tell("This file belongs to a different screen.") }
-    let .Some(port) = ScreenLink.port(id) else { return Dialog.tell("The Mac cannot find the connection of this screen.") }
-    let previous    = ScreenLink.current(port)
+    let .Some(port) = ScreenLink.port(id) else {
+        return Dialog.tell("The Mac cannot find the connection of this screen.")
+    }
+    let previous = ScreenLink.current(port)
     if !override_with(port, data) { return }
     if Dialog.keep("Is the picture correct now?") {
         let saved = controller.saved(monitor)
@@ -203,7 +252,14 @@ pub fn Controller.forget_shape(mut controller: Controller, id: u32) needs { Sett
     controller.settings.put(Saved { screen_data: "", automatic: false, ..saved })
 }
 
-priv fn Controller.apply_automatically(mut controller: Controller, id: u32, monitor: Monitor, now_ms: u64) needs { ScreenLink, Dialog } {
+priv fn Controller.apply_automatically(
+    mut controller: Controller
+    id:             u32
+    monitor:        Monitor
+    now_ms:         u64
+)
+    needs { ScreenLink, Dialog }
+{
     let saved = controller.saved(monitor)
     if !saved.automatic { return }
     let .Some(data)    = ScreenData.parse_file(std.bytes.of_str(saved.screen_data)) else { return }
@@ -213,12 +269,15 @@ priv fn Controller.apply_automatically(mut controller: Controller, id: u32, moni
         let _ = controller.attempts.remove(port)
         return
     }
-    // Each attempt causes a screen change, which calls this function again. The limit stops an endless loop.
+    // Each attempt causes a screen change, which calls this function again.
+    // The limit stops an endless loop.
     let attempts = controller.attempts.get(port) ?? 0
     if attempts > MAX_AUTOMATIC_ATTEMPTS { return }
     controller.attempts.insert(port, attempts + 1)
     if attempts == MAX_AUTOMATIC_ATTEMPTS {
-        Dialog.tell("The screen did not take its saved shape. The app tries again when the Mac wakes.")
+        Dialog.tell(
+            "The screen did not take its saved shape. The app tries again when the Mac wakes."
+        )
         return
     }
     if override_with(port, data) {
@@ -241,7 +300,9 @@ priv fn override_with(port: u64, data: ScreenData) -> bool needs { ScreenLink, D
 
 priv fn restore_factory(port: u64) needs { ScreenLink, Dialog } {
     try { ScreenLink.restore_factory(port)? } catch {
-        Refused { code } => Dialog.tell("macOS did not restore the screen data (error $code). Reconnect the video cable.")
+        Refused { code } => Dialog.tell(
+            "macOS did not restore the screen data (error $code). Reconnect the video cable."
+        )
     }
 }
 

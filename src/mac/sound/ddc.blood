@@ -9,11 +9,14 @@ priv const WRITE_WAIT:    std.time.Duration = std.time.millis(10)
 priv const READ_WAIT:     std.time.Duration = std.time.millis(50)
 priv const READ_ATTEMPTS: u32               = 5
 priv const ANSWER_BYTES:  u64               = 11
-/// The start values of the checksums: the write address and the host address, and the virtual host address `0x50`.
+/// The start values of the checksums: the write address and the host address, and the virtual host
+/// address `0x50`.
 priv const COMMAND_START: u8                = 0x6E ^ 0x51
 priv const ANSWER_START:  u8                = 0x50
 
-priv fn read_monitor_volume(port: u64) -> Option<bloody.core.Reading> needs { Kernel, Cocoa, std.sys.Clock } {
+priv fn read_monitor_volume(port: u64) -> Option<bloody.core.Reading>
+    needs { Kernel, Cocoa, std.sys.Clock }
+{
     let .Some(link) = open(port) else { return .None }
     defer link.release()
     // After a write, the first answers can be empty.
@@ -21,13 +24,18 @@ priv fn read_monitor_volume(port: u64) -> Option<bloody.core.Reading> needs { Ke
         if send(link, volume_question()) != 0 { continue }
         std.sys.Clock.sleep(READ_WAIT)
         let answer: Vec<u8> = Vec.filled<u8>(ANSWER_BYTES, 0)
-        if Kernel.read_monitor(link, MONITOR, HOST, mut answer, ANSWER_BYTES.to_u32()) != 0 { continue }
+        if Kernel.read_monitor(link, MONITOR, HOST, mut answer, ANSWER_BYTES.to_u32()) != 0 {
+            continue
+        }
         if volume_answer(answer) is .Some(reading) { return .Some(reading) }
     }
     .None
 }
 
-priv fn write_monitor_volume(port: u64, value: u32) needs { Kernel, Cocoa, std.sys.Clock } fails { bloody.core.Refused } {
+priv fn write_monitor_volume(port: u64, value: u32)
+    needs { Kernel, Cocoa, std.sys.Clock }
+    fails { bloody.core.Refused }
+{
     let .Some(link) = open(port) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
     defer link.release()
     // Monitors can miss one command, so one of two is enough.
@@ -53,7 +61,11 @@ priv fn volume_command(value: u32) -> Vec<u8> {
 priv fn volume_answer(answer: Vec<u8>) -> Option<bloody.core.Reading> {
     if answer.len() < ANSWER_BYTES { return .None }
     let head = answer.view_of()[..5]
-    if !head.eq([0x6E, 0x88, 0x02, 0x00, VOLUME_CODE]) || checksum(ANSWER_START, answer.view_of()[..10]) != answer[10] { return .None }
+    if !head.eq([0x6E, 0x88, 0x02, 0x00, VOLUME_CODE])
+        || checksum(ANSWER_START, answer.view_of()[..10]) != answer[10]
+    {
+        return .None
+    }
     let max = std.bytes.load_u16_be(answer, 6).to_u32()
     let now = std.bytes.load_u16_be(answer, 8).to_u32()
     if max == 0 || now > max { return .None }

@@ -1,10 +1,13 @@
 /// The volume of a real monitor.
 namespace bloody.mac
 
-/// The volume changes by one for a moment. The monitor must be the audio output, on a connection that passes DDC/CI.
+/// The volume changes by one for a moment.
+/// The monitor must be the audio output, on a connection that passes DDC/CI.
 @tag("hardware")
 test "the monitor obeys a volume command" {
-    provide { Quartz, Kernel, Cocoa, Audio, QuartzScreens, VideoLink, MonitorSpeaker, std.sys.Clock.Live } {
+    provide {
+        Quartz, Kernel, Cocoa, Audio, QuartzScreens, VideoLink, MonitorSpeaker, std.sys.Clock.Live
+    } {
         let volume = bloody.core.Volume.new()
         volume.refresh(0)
         let .Some(port)   = volume.port                          else { return assert false }

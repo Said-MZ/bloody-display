@@ -17,7 +17,8 @@ test "the screen data belongs to the same monitor" {
     }
 }
 
-/// macOS starts the connection again, so the screen goes black for a moment. The data and the shape stay the same.
+/// macOS starts the connection again, so the screen goes black for a moment.
+/// The data and the shape stay the same.
 @tag("hardware")
 test "macOS accepts the current screen data as an override" {
     provide { Quartz, Kernel, Cocoa, QuartzScreens, VideoLink } {

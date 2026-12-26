@@ -1,6 +1,7 @@
 /// How macOS callbacks reach the app.
 ///
-/// A callback only writes to the inbox, then wakes the event loop. `docs/architecture.md` lists the exceptions. The loop in `bloody.app` owns all state.
+/// A callback only writes to the inbox, then wakes the event loop.
+/// `docs/architecture.md` lists the exceptions. The loop in `bloody.app` owns all state.
 /// macOS runs every callback here on the main thread, so the inbox needs no lock.
 namespace bloody.mac
 
@@ -22,22 +23,32 @@ namespace bloody.mac
     pub output_changed:  bool
     /// The user moved a slider in the menu.
     pub slid:            bool
-    /// The app writes this one: true when it controls the volume. The callback keeps volume keys only then.
+    /// The app writes this one: true when it controls the volume.
+    /// The callback keeps volume keys only then.
     pub owns_volume:     bool
     /// The app writes this one too. It is null when the menu has no volume slider.
     pub volume_slider:   Obj
 }
 
 pub extern service Callbacks {
-    @c_symbol("bloody_on_menu")        fn on_menu()        -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
-    @c_symbol("bloody_on_screens")     fn on_screens()     -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
-    @c_symbol("bloody_on_wake")        fn on_wake()        -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
-    @c_symbol("bloody_on_brightness")  fn on_brightness()  -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
-    @c_symbol("bloody_on_volume")      fn on_volume()      -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
-    @c_symbol("bloody_on_open")        fn on_open()        -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
-    @c_symbol("bloody_on_output_main") fn on_output_main() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
-    @c_symbol("bloody_on_output")      fn on_output()      -> std.ffi.CFn<fn(u32, u32, Option<std.ffi.Ptr<u8>>, Obj) -> i32>;
-    @c_symbol("bloody_on_key")         fn on_key()         -> std.ffi.CFn<fn(Option<std.ffi.Ptr<u8>>, u32, Obj, std.ffi.MutPtr<Inbox>) -> Option<Obj>>;
+    @c_symbol("bloody_on_menu")
+    fn on_menu() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
+    @c_symbol("bloody_on_screens")
+    fn on_screens() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
+    @c_symbol("bloody_on_wake")
+    fn on_wake() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
+    @c_symbol("bloody_on_brightness")
+    fn on_brightness() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
+    @c_symbol("bloody_on_volume")
+    fn on_volume() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
+    @c_symbol("bloody_on_open")
+    fn on_open() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
+    @c_symbol("bloody_on_output_main")
+    fn on_output_main() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
+    @c_symbol("bloody_on_output")
+    fn on_output() -> std.ffi.CFn<fn(u32, u32, Option<std.ffi.Ptr<u8>>, Obj) -> i32>;
+    @c_symbol("bloody_on_key")
+    fn on_key() -> std.ffi.CFn<fn(Option<std.ffi.Ptr<u8>>, u32, Obj, std.ffi.MutPtr<Inbox>) -> Option<Obj>>;
 }
 
 /// `NSEventTypeApplicationDefined` in `NSEvent.h`.
@@ -46,14 +57,16 @@ priv const APPLICATION_DEFINED: u64 = 15
 /// The object that macOS calls. It lives until the app ends.
 pub fn make_receiver() -> Obj needs { Cocoa, Callbacks } {
     // macOS refuses a second class with the same name, and the app calls this once.
-    let .Some(class) = Cocoa.make_class(Cocoa.object_class(), c"BloodyReceiver", 0) else { return Cocoa.make(Cocoa.object_class()).keep_until_exit() }
-    let _            = Cocoa.add_method(class, menu_action(), Callbacks.on_menu(), c"v@:@")
-    let _            = Cocoa.add_method(class, screens_action(), Callbacks.on_screens(), c"v@:@")
-    let _            = Cocoa.add_method(class, wake_action(), Callbacks.on_wake(), c"v@:@")
-    let _            = Cocoa.add_method(class, output_action(), Callbacks.on_output_main(), c"v@:@")
-    let _            = Cocoa.add_method(class, brightness_action(), Callbacks.on_brightness(), c"v@:@")
-    let _            = Cocoa.add_method(class, volume_action(), Callbacks.on_volume(), c"v@:@")
-    let _            = Cocoa.add_method(class, Cocoa.selector(c"menuWillOpen:"), Callbacks.on_open(), c"v@:@")
+    let .Some(class) = Cocoa.make_class(Cocoa.object_class(), c"BloodyReceiver", 0) else {
+        return Cocoa.make(Cocoa.object_class()).keep_until_exit()
+    }
+    let _ = Cocoa.add_method(class, menu_action(), Callbacks.on_menu(), c"v@:@")
+    let _ = Cocoa.add_method(class, screens_action(), Callbacks.on_screens(), c"v@:@")
+    let _ = Cocoa.add_method(class, wake_action(), Callbacks.on_wake(), c"v@:@")
+    let _ = Cocoa.add_method(class, output_action(), Callbacks.on_output_main(), c"v@:@")
+    let _ = Cocoa.add_method(class, brightness_action(), Callbacks.on_brightness(), c"v@:@")
+    let _ = Cocoa.add_method(class, volume_action(), Callbacks.on_volume(), c"v@:@")
+    let _ = Cocoa.add_method(class, Cocoa.selector(c"menuWillOpen:"), Callbacks.on_open(), c"v@:@")
     Cocoa.register_class(class)
     Cocoa.make_instance(class, std.mem.size_of<Inbox>()).keep_until_exit()
 }
@@ -68,8 +81,20 @@ priv fn wake_action()   -> Selector needs { Cocoa } { Cocoa.selector(c"bloodyWak
 pub fn watch_screens(receiver: Obj) needs { Cocoa } {
     let screens = text("NSApplicationDidChangeScreenParametersNotification")
     let wake    = text("NSWorkspaceDidWakeNotification")
-    Cocoa.observe(Cocoa.default_center(Cocoa.center_class()), receiver, screens_action(), screens, .None)
-    Cocoa.observe(Cocoa.workspace_center(Cocoa.workspace(Cocoa.workspace_class())), receiver, wake_action(), wake, .None)
+    Cocoa.observe(
+        Cocoa.default_center(Cocoa.center_class()),
+        receiver,
+        screens_action(),
+        screens,
+        .None
+    )
+    Cocoa.observe(
+        Cocoa.workspace_center(Cocoa.workspace(Cocoa.workspace_class())),
+        receiver,
+        wake_action(),
+        wake,
+        .None
+    )
 }
 
 /// What happened since the last call. This empties the inbox.
@@ -77,8 +102,18 @@ pub fn take_inbox(receiver: Obj) -> Inbox needs { Cocoa, std.Unsafe } {
     let inbox = Cocoa.extra_bytes(receiver)
     let seen  = inbox.read()
     inbox.write(Inbox {
-        tag:          0, steps: 0, step_display: 0, screens_changed: false, woke: false, tap_stopped: false
-        volume_steps: 0, mutes: 0, output_changed: false, slid: false, owns_volume: seen.owns_volume, volume_slider: seen.volume_slider
+        tag:             0
+        steps:           0
+        step_display:    0
+        screens_changed: false
+        woke:            false
+        tap_stopped:     false
+        volume_steps:    0
+        mutes:           0
+        output_changed:  false
+        slid:            false
+        owns_volume:     seen.owns_volume
+        volume_slider:   seen.volume_slider
     })
     seen
 }
@@ -88,7 +123,9 @@ pub fn set_owns_volume(receiver: Obj, owns: bool) needs { Cocoa, std.Unsafe } {
 }
 
 /// Ignores a click that came while another command ran, because its tag belongs to the old menu.
-pub fn drop_click(receiver: Obj) needs { Cocoa, std.Unsafe } { change(Cocoa.extra_bytes(receiver)) { mut inbox => inbox.tag = 0 } }
+pub fn drop_click(receiver: Obj) needs { Cocoa, std.Unsafe } {
+    change(Cocoa.extra_bytes(receiver)) { mut inbox => inbox.tag = 0 }
+}
 
 priv fn change(at: std.ffi.MutPtr<Inbox>, edit: |mut Inbox| -> ()) needs { std.Unsafe } {
     let inbox = at.read()
@@ -135,7 +172,18 @@ pub fn on_output_main(this: Obj, _cmd: Selector, _argument: Option<Obj>) {
 /// Ends the wait in `next_event`.
 priv fn wake() needs { Cocoa } {
     with_pool() {
-        let event = Cocoa.make_event(Cocoa.event_class(), APPLICATION_DEFINED, Point { x: 0.0, y: 0.0 }, 0, 0.0, 0, .None, 0, 0, 0)
+        let event = Cocoa.make_event(
+            Cocoa.event_class(),
+            APPLICATION_DEFINED,
+            Point { x: 0.0, y: 0.0 },
+            0,
+            0.0,
+            0,
+            .None,
+            0,
+            0,
+            0
+        )
         Cocoa.post_event(Cocoa.app(Cocoa.app_class()), event, false)
     }
 }
