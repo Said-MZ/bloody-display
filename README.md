@@ -1,3 +1,5 @@
+<img src="docs/images/icon.png" width="128" alt="">
+
 # Bloody Display
 
 A free and open source display manager for Apple silicon Macs. It lives in the menu bar, and it is written in [Blood](https://blood-lang.org).

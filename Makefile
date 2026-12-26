@@ -20,8 +20,9 @@ test-hardware:
 
 # The signature is ad-hoc, because the project has no Apple developer account.
 app:
-	mkdir -p "$(APP)/Contents/MacOS"
+	mkdir -p "$(APP)/Contents/MacOS" "$(APP)/Contents/Resources"
 	cp support/Info.plist "$(APP)/Contents/Info.plist"
+	cp support/AppIcon.icns "$(APP)/Contents/Resources/AppIcon.icns"
 	$(BLOOD) build -o "$(PROGRAM)"
 	codesign --force --sign - "$(APP)"
 
