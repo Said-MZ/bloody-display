@@ -19,8 +19,8 @@ make format-check   # changes nothing, and fails when a file is not formatted
 | `let`, `const`, fields, assignments | the value after `:`, then `=`, `+=` and similar |
 | `match` arms | `=>` |
 | functions of one line | `fn` after an attribute, `->`, `needs`, `fails`, `=`, `{`, `}` |
-| `if` and `while` of one line | the comparison, `{`, `else`, `}` |
-| `for` of one line | the comparison, `{`, `}` |
+| `if` of one line | the comparison, `{`, `else`, `}` |
+| `for` and `while` of one line | the comparison, `{`, `}` |
 | `assert` | the comparison |
 | lists of records | each label with the same name, and `}` |
 | all | the comment at the end |

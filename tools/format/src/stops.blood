@@ -18,8 +18,8 @@ priv const COMPARE: [str; 8]  = ["==", "!=", "<", ">", "<=", ">=", "is", "in"]
 
 pub fn row_of(line: Line) -> Row {
     let first = line.words[0].text
-    if first == "if" || first == "while" { return one_line_block(line, .Condition) }
-    if first == "for"                    { return one_line_block(line, .Loop)      }
+    if first == "if"                      { return one_line_block(line, .Condition) }
+    if first == "for" || first == "while" { return one_line_block(line, .Loop)      }
     if first == "assert" {
         let compare = Stop { place: .Compare, word: only_compare(line, line.words.len()) }
         return Row { shape: .Assertion, stops: [compare] }

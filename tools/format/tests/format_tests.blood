@@ -3,7 +3,7 @@ namespace format
 
 priv const PIECES: [str; 24] = [
     "let", "a:", "long_name:", "=", "+=", "=>", "->", "fn", "if", "else", "assert", "==", "{", "}", "(", ")", ".x", "f(a, b)"
-    "\"a  { b\"", "'{'", "\"\"\"m\n  n\"\"\"", "// note  {", "\n", "\n\n\n"
+    "\"a  { b\"", "'{'", "\"\"\"m\n  n\"\"\"", "// note  {\n", "\n", "\n\n\n"
 ]
 
 priv fn without_spaces(text: str) -> str { std.text.join(std.text.split_whitespace(text), "") }

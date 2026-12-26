@@ -5,7 +5,7 @@ namespace format
 pub struct Word {
     pub text:     str
     /// The brackets of the word in their order, without the ones in strings and comments.
-    pub brackets: str = ""
+    pub brackets: str
     /// The number of brackets that the line opened before this word. It is negative after a closing one.
     pub depth:    i64
 }
@@ -40,19 +40,17 @@ priv fn scan_line(text: str, bytes: Vec<u8>, mut at: u64) -> Line {
 }
 
 priv fn scan_word(text: str, bytes: Vec<u8>, mut at: u64, depth: i64) -> Word {
-    let start = at
-    let word  = Word { text: "", depth }
+    let start    = at
+    let brackets = ""
     while at < bytes.len() && !is_space(bytes[at]) && bytes[at] != '\n' {
         if starts(bytes, at, "//") {
             at = line_end(bytes, at)
-            break
+            return Word { text: std.text.trim_end(text[start..at]), brackets, depth }
         }
-        if is_bracket(bytes[at]) { word.brackets.push_scalar(bytes[at].to_u32()) }
+        if is_bracket(bytes[at]) { brackets.push_scalar(bytes[at].to_u32()) }
         at = piece_end(bytes, at)
     }
-    // Only a comment can end with spaces.
-    word.text = std.text.trim_end(text[start..at])
-    word
+    Word { text: text[start..at].clone(), brackets, depth }
 }
 
 /// The end of the string, the character or the single byte at `at`.
@@ -71,14 +69,16 @@ priv fn string_end(bytes: Vec<u8>, at: u64, quote: str) -> u64 {
     let i = at
     while i < bytes.len() {
         if starts(bytes, i, quote) { return i + quote.len() }
-        i = if bytes[i] == '\\' { i + 2 } else if starts(bytes, i, "$${") { code_end(bytes, i + 2) } else { i + 1 }
+        // `$$` is a dollar sign, so the brace after it starts no code.
+        let is_escape = bytes[i] == '\\' || starts(bytes, i, "$$$$")
+        i             = if is_escape { i + 2 } else if starts(bytes, i, "$${") { code_end(bytes, i + 2) } else { i + 1 }
     }
     bytes.len()
 }
 
 /// The end of the code in `${...}`. The code can have braces and other strings.
 priv fn code_end(bytes: Vec<u8>, at: u64) -> u64 {
-    let i = at
+    let i          = at
     let depth: u64 = 1
     while i < bytes.len() && depth > 0 {
         if bytes[i] == '{' { depth += 1 }
@@ -101,7 +101,7 @@ priv fn raw_string_end(bytes: Vec<u8>, at: u64) -> Option<u64> {
     while quote < bytes.len() && bytes[quote] == '#' { quote += 1 }
     if quote >= bytes.len() || bytes[quote] != '"' { return .None }
     let closing = "\"${std.text.repeat("#", quote - at - 1)}"
-    let i = quote + 1
+    let i       = quote + 1
     while i < bytes.len() && !starts(bytes, i, closing) { i += 1 }
     .Some(std.num.min(i + closing.len(), bytes.len()))
 }
@@ -121,12 +121,12 @@ priv fn skip_spaces(bytes: Vec<u8>, mut at: u64) -> u64 {
     let columns: u64 = 0
     while at < bytes.len() && is_space(bytes[at]) {
         columns += if bytes[at] == '\t' { 4 } else { 1 }
-        at += 1
+        at      += 1
     }
     columns
 }
 
-priv fn is_space(b: u8) -> bool { b == ' ' || b == '\t' || b == '\r' }
-priv fn is_open(b: u8) -> bool { b == '(' || b == '[' || b == '{' }
+priv fn is_space(b: u8)   -> bool { b == ' ' || b == '\t' || b == '\r'             }
+priv fn is_open(b: u8)    -> bool { b == '(' || b == '[' || b == '{'               }
 priv fn is_bracket(b: u8) -> bool { is_open(b) || b == ')' || b == ']' || b == '}' }
-priv fn is_name(b: u8) -> bool { (b | 0x20 >= 'a' && b | 0x20 <= 'z') || (b >= '0' && b <= '9') || b == '_' }
+priv fn is_name(b: u8)    -> bool { (b | 0x20 >= 'a' && b | 0x20 <= 'z') || (b >= '0' && b <= '9') || b == '_' }
