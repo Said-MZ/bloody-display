@@ -21,7 +21,7 @@ Package {
             "stringWithUTF8String:", "UTF8String", "numberWithBool:", "dictionaryWithObject:forKey:", "objectForKey:"
             "unsignedIntValue", "count", "objectAtIndex:"
             "screens", "localizedName", "deviceDescription"
-            "systemStatusBar", "statusItemWithLength:", "button", "setImage:", "imageWithSystemSymbolName:accessibilityDescription:"
+            "systemStatusBar", "statusItemWithLength:", "button", "setImage:", "imageNamed:", "imageWithSystemSymbolName:accessibilityDescription:"
             "new", "removeAllItems", "addItem:", "separatorItem", "setAutoenablesItems:", "setMenu:", "setSubmenu:"
             "setTitle:", "setTarget:", "setAction:", "setTag:", "tag", "setState:", "setEnabled:"
             "defaultCenter", "sharedWorkspace", "notificationCenter", "addObserver:selector:name:object:"
