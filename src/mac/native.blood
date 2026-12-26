@@ -67,6 +67,7 @@ pub extern service Quartz {
 
 /// The video connection, and the Core Foundation functions that it needs.
 pub extern service Kernel {
+    /// Only for `find_services`, which takes the result over.
     fn matching(class: std.ffi.CStr) -> Option<Obj> = "IOServiceMatching";
     fn find_services(port: u32, matching: Option<Obj>, mut iterator: u32) -> i32 = "IOServiceGetMatchingServices";
     fn next(iterator: u32) -> u32 = "IOIteratorNext";
