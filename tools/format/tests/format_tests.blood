@@ -9,7 +9,8 @@ priv const PIECES: [str; 30] = [
 ]
 
 /// Parts with equal brackets, as in real code.
-priv const CODE: [str; 18] = [
+priv const CODE: [str; 20] = [
+    "f(a >> 1, b),", "a >> 1",
     "a_name_with_more_than_thirty_letters", "f(a, b)", "a.b({ x => y(x, 1) })", "[a, b, \"c, d\"]"
     "let a: Map<a, b> =", "A { a: 1, bc: f(2), d }", "if a { b } else { c }", "{ e: 1, ..f }", ".x"
     "match a { .B(c) => 1, .D => { 2 } }", "&& b", "|| c == 1", "== d",
@@ -71,6 +72,11 @@ test "text that is no code ends without a loop" (seed: u64, mut tape: std.Tape) 
 test "a closure with parameters gives one step" {
     assert format("f() { mut t =>\nlet a = t\n}\n") == "f() { mut t =>\n    let a = t\n}\n"
     assert format("let x = f(a &&\nb)\n")           == "let x = f(a &&\n    b)\n"
+}
+
+test "a closure after closing brackets gives one step" {
+    let text = "a({ b =>\n    c\n}).d(0, { e =>\n    g\n})\n"
+    assert format(text) == text
 }
 
 test "a comment after an operator does not end the statement" {

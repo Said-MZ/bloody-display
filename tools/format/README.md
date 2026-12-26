@@ -13,10 +13,11 @@ make format-check   # changes nothing, and fails when a file is not formatted
 - At most 100 characters in a line. A longer line breaks at the first of these places that it has:
   1. The attribute of a function, its body, `needs` and `fails`, then its parameters.
   2. The blocks of `if`, `else`, `for`, `match` and `try`.
-  3. Each `&&` and `||`. The `{` of a condition then gets its own line.
-  4. The last pair of brackets. Fields, arguments and arms get one line each. Short values fill the lines.
+  3. The commas outside all brackets. Arms get one line each, and other values fill the lines.
+  4. Each `&&` and `||`. The `{` of a condition then gets its own line.
+  5. The last pair of brackets. Fields, arguments and arms get one line each. Short values fill the lines.
 - Two fields never share a line inside a record with more than one line. The comma between them goes away.
-- A long string or comment stays, because only a person can cut it well.
+- A long string stays, and so does a line with a comment at its end. Only a person can cut these well. `requires` and `ensures` get no line of their own, because this repo does not use them.
 - Four spaces for each open bracket, no tabs, no spaces at the end of a line.
 - At most one blank line, and none at the start or the end of a block.
 - Neighbor lines of the same kind have their equal parts in one column:

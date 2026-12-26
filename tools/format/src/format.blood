@@ -155,7 +155,18 @@ priv fn is_unfinished(lines: Vec<Placed>) -> bool {
     if index == 0 || lines[index - 1].line.words.is_empty() { return false }
     let line = lines[index - 1].line
     let last = line.words[code_len(line) - 1]
-    last.depth <= 0 && is_one_of(last.text, TRAILS)
+    !has_open_bracket(line) && is_one_of(last.text, TRAILS)
+}
+
+/// The closing brackets at the start of a line belong to earlier lines.
+priv fn has_open_bracket(line: Line) -> bool {
+    let open: u64 = 0
+    for word in line.words {
+        for byte in std.bytes.of_str(word.brackets) {
+            open = if is_open(byte) { open + 1 } else { open.saturating_sub(1) }
+        }
+    }
+    open > 0
 }
 
 priv fn ends_header(line: Line) -> bool {

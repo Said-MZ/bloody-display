@@ -48,6 +48,23 @@ test "arguments get one line each, and a closure at the end stays with its call"
     assert text == "f($LONG, { mut a =>\n    $LONG($LONG)\n})\n"
 }
 
+test "a shift is no end of a type list" {
+    let line = "    A { b: c >> 16, d: (c >> 8) & 1 }"
+    assert format("f {\n$line\n}\n") == "f {\n$line\n}\n"
+    let text = format("f($LONG(a >> 1, -b), $LONG(a >> 2, b), $LONG)")
+    assert text == "f(\n    $LONG(a >> 1, -b),\n    $LONG(a >> 2, b),\n    $LONG\n)\n"
+}
+
+test "arms on one long line get one line each" {
+    let text = format("match a {\n0 => $LONG, 1 => $LONG, 2 => $LONG\n}")
+    assert text == "match a {\n    0 => $LONG\n    1 => $LONG\n    2 => $LONG\n}\n"
+}
+
+test "a comma at the end does not stop a break" {
+    let text = format("f(\n$LONG($LONG, $LONG, b),\n5\n)")
+    assert text == "f(\n    $LONG(\n        $LONG,\n        $LONG,\n        b\n    ),\n    5\n)\n"
+}
+
 test "a list of short values fills its lines" {
     let text = format("[$LONG, $LONG, $LONG]")
     assert text == "[\n    $LONG, $LONG,\n    $LONG\n]\n"

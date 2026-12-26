@@ -43,8 +43,12 @@ priv fn Code.break_once(code: Code) -> Option<Vec<str>> {
     if code.indent + std.text.char_count(code.text) <= MAX_WIDTH    { return .None               }
     if code.has_word(["fn", "layer"])                               { return code.break_header() }
     if code.break_blocks()                          is .Some(lines) { return .Some(lines)        }
-    if code.signs(",", 0, code.bytes.len(), 0).len() > 0 && !code.has_word(NO_FIELDS) {
-        return .Some(code.fill(0, code.bytes.len(), 0))
+    let end = code.bytes.len()
+    // A comma at the end separates nothing on this line.
+    if !code.signs(",", 0, end - 1, 0).is_empty() && !code.has_word(NO_FIELDS) {
+        return .Some(if code.has_word(["=>"]) { code.items(0, end, 0) } else {
+            code.fill(0, end, 0)
+        })
     }
     let operators = code.words(LOGIC)
     if !operators.is_empty() { return .Some(code.cut_header(operators)) }
@@ -54,31 +58,44 @@ priv fn Code.break_once(code: Code) -> Option<Vec<str>> {
 priv fn Code.new(text: str, indent: u64) -> Code {
     let source           = Source { text: text.clone(), bytes: std.bytes.of_str(text) }
     let depths: Vec<i64> = []
+    // The depth outside each open list of types.
+    let types:  Vec<i64> = []
     let depth:  i64      = 0
     let at:     u64      = 0
     while at < source.bytes.len() {
         let end = source.piece_end(at)
         // The first closing brackets belong to an earlier line.
         if closes(source.bytes, at) && depth > 0 { depth -= 1 }
+        // Without an open list, `>` compares or shifts.
+        if !types.is_empty()
+            && types[types.len() - 1] == depth - 1
+            && ends_types(source.bytes, at)
+        {
+            depth -= 1
+            let _  = types.pop() ?? 0
+        }
         depths.push(if end == at + 1 { depth } else { IN_TEXT })
         for _ in at + 1..end { depths.push(IN_TEXT) }
-        if end == at + 1 && opens_at(source.bytes, at) { depth += 1 }
+        if end == at + 1 && starts_types(source.bytes, at) { types.push(depth) }
+        if end == at + 1 && (is_open(source.bytes[at]) || starts_types(source.bytes, at)) {
+            depth += 1
+        }
         at = end
     }
     Code { text: text.clone(), bytes: source.bytes, depths, indent }
 }
 
-/// The sign `<` without spaces opens a list of types.
-priv fn opens_at(bytes: Vec<u8>, at: u64) -> bool {
-    is_open(bytes[at]) || (bytes[at] == '<' && at > 0 && is_name(bytes[at - 1]))
+/// The sign `<` without a space before it opens a list of types.
+priv fn starts_types(bytes: Vec<u8>, at: u64) -> bool {
+    bytes[at] == '<' && at > 0 && is_name(bytes[at - 1])
 }
 
-priv fn closes(bytes: Vec<u8>, at: u64) -> bool {
-    if bytes[at] == '>' {
-        return at > 0 && bytes[at - 1] != ' ' && bytes[at - 1] != '-' && bytes[at - 1] != '='
-    }
-    is_bracket(bytes[at]) && !is_open(bytes[at])
+/// The signs `->` and `=>` end no list.
+priv fn ends_types(bytes: Vec<u8>, at: u64) -> bool {
+    bytes[at] == '>' && bytes[at - 1] != '-' && bytes[at - 1] != '='
 }
+
+priv fn closes(bytes: Vec<u8>, at: u64) -> bool { is_bracket(bytes[at]) && !is_open(bytes[at]) }
 
 /// The places of these words outside all brackets.
 priv fn Code.words(code: Code, words: [str]) -> Vec<u64> {
@@ -145,7 +162,6 @@ priv fn Code.part(code: Code, start: u64, end: u64, steps: u64) -> str {
 }
 
 /// Cuts the line before each of these places. The new lines continue the first one.
-///
 priv fn Code.cut(code: Code, places: Vec<u64>) -> Vec<str> {
     let lines: Vec<str> = []
     let start: u64      = 0
