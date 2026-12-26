@@ -26,14 +26,23 @@ priv struct Check { priv monitor: Monitor, priv port: u64, priv at_ms: u64 }
 pub struct Controller {
     pub displays: Vec<Display>
     priv saved: Vec<Saved>
+    priv can_save: bool
     /// The original color tables of the dimmed displays.
     priv tables: Map<u32, Vec<f32>>
     priv attempts: Map<str, u64>
-    priv check: Option<Check>
+    priv checks: Vec<Check>
 }
 
 pub fn Controller.start() -> Controller needs { SettingsFile } {
-    Controller { displays: [], saved: SettingsFile.load(), tables: [], attempts: [], check: .None }
+    let loaded = SettingsFile.load()
+    let can_save = loaded is .Some(_)
+    Controller { displays: [], saved: loaded ?? [], can_save, tables: [], attempts: [], checks: [] }
+}
+
+/// Call it on wake, before the refresh. Displays need time to return, and an old failure says nothing now.
+pub fn Controller.wake(mut c: Controller, now_ms: u64) {
+    c.attempts = []
+    for check in mut c.checks { check.at_ms = now_ms + CHECK_DELAY_MS }
 }
 
 /// Reads the displays again, then applies the saved state. Call it at start, on wake and on every screen change.
@@ -57,20 +66,27 @@ pub fn Controller.stop(mut c: Controller) needs { ColorTables } {
 
 /// When `Controller.tick` has work to do, or `None`.
 pub fn Controller.next_check_ms(c: Controller) -> Option<u64> {
-    match c.check { .Some(check) => .Some(check.at_ms), .None => .None }
+    let first: Option<u64> = .None
+    for check in c.checks {
+        if check.at_ms < (first ?? std.u64.MAX) { first = .Some(check.at_ms) }
+    }
+    first
 }
 
 /// Removes automatic screen data when its display did not come back.
 pub fn Controller.tick(mut c: Controller, now_ms: u64) needs { Screens, ScreenLink, SettingsFile, Dialog } {
-    let .Some(check) = c.check else { return }
-    if now_ms < check.at_ms { return }
-    c.check = .None
-    let displays = Screens.list()
-    if displays.any({ d => d.monitor == check.monitor }) { return }
-    restore_factory(check.port)
-    let settings = c.settings(check.monitor)
-    c.save(Saved { automatic: false, ..settings })
-    Dialog.tell("The screen did not come back, so the app stopped the saved screen shape.")
+    let due: Vec<Check> = [check for check in c.checks if now_ms >= check.at_ms]
+    if due.len() == 0 { return }
+    c.checks.retain { check => now_ms < check.at_ms }
+    // The port, because an equal monitor on another port must not hide a lost one.
+    let ports = [ScreenLink.port(d.id) for d in Screens.list()]
+    for check in due {
+        if ports.any({ port => port == .Some(check.port) }) { continue }
+        restore_factory(check.port)
+        let settings = c.settings(check.monitor)
+        c.save(Saved { automatic: false, ..settings })
+        Dialog.tell("The screen did not come back, so the app stopped the saved screen shape.")
+    }
 }
 
 pub fn Controller.settings(c: Controller, monitor: Monitor) -> Saved {
@@ -95,7 +111,7 @@ pub fn Controller.set_brightness(mut c: Controller, id: u32, level: u32) needs {
 /// Does nothing for the built-in display, because macOS controls it.
 pub fn Controller.step_brightness(mut c: Controller, id: u32, up: bool) needs { ColorTables, SettingsFile, Dialog } {
     let .Some(monitor) = c.external_monitor(id) else { return }
-    let level = c.settings(monitor).brightness
+    let level = clamp_level(c.settings(monitor).brightness)
     c.set_brightness(id, if up { level + 1 } else { level - 1 })
 }
 
@@ -138,15 +154,20 @@ pub fn Controller.set_mode(mut c: Controller, id: u32, mode: Mode) needs { Scree
     let monitor = c.displays[d].monitor
     let .Some(previous) = c.displays[d].current else { return }
     if mode == previous { return }
-    if !change_mode(monitor, mode, false) { return }
+    if !change_mode(id, monitor, mode, false) { return }
     let keep = Dialog.keep("Keep ${mode.size_label()} at ${mode.rate_label()}?")
-    let _ = change_mode(monitor, if keep { mode } else { previous }, true)
+    if !change_mode(id, monitor, if keep { mode } else { previous }, true) { Screens.end_trial() }
 }
 
-/// Finds the display again, because it can have a new ID after a change.
-priv fn change_mode(monitor: Monitor, mode: Mode, permanent: bool) -> bool needs { Screens, Dialog } {
+/// The display can have a new ID after a change. The ID comes first, because two monitors can be equal.
+priv fn change_mode(id: u32, monitor: Monitor, mode: Mode, permanent: bool) -> bool needs { Screens, Dialog } {
     let displays = Screens.list()
-    let .Some(i) = displays.find_index({ d => d.monitor == monitor }) else { return false }
+    let same_id = displays.find_index({ d => d.id == id && d.monitor == monitor })
+    let found = if same_id is .Some(_) { same_id } else { displays.find_index({ d => d.monitor == monitor }) }
+    let .Some(i) = found else {
+        Dialog.tell("The app cannot find the screen, so macOS keeps its last permanent mode.")
+        return false
+    }
     try {
         Screens.set_mode(displays[i].id, mode, permanent)?
         true
@@ -185,7 +206,7 @@ pub fn Controller.import_shape(mut c: Controller, id: u32, contents: [u8]) needs
         return
     }
     match previous {
-        .Some(old) => { let _ = override_with(port, old) }
+        .Some(old) => { if !override_with(port, old) { restore_factory(port) } }
         .None => restore_factory(port)
     }
 }
@@ -209,10 +230,14 @@ priv fn Controller.apply_automatically(mut c: Controller, id: u32, monitor: Moni
     }
     // Each attempt causes a screen change, which calls this function again. The limit stops an endless loop.
     let attempts = c.attempts.get(settings.monitor) ?? 0
-    if attempts >= MAX_AUTOMATIC_ATTEMPTS { return }
+    if attempts > MAX_AUTOMATIC_ATTEMPTS { return }
     c.attempts.insert(settings.monitor.clone(), attempts + 1)
+    if attempts == MAX_AUTOMATIC_ATTEMPTS {
+        Dialog.tell("The screen did not take its saved shape. The app tries again when the Mac wakes.")
+        return
+    }
     if override_with(port, data) {
-        c.check = .Some(Check { monitor, port, at_ms: now_ms + CHECK_DELAY_MS })
+        c.checks.push(Check { monitor, port, at_ms: now_ms + CHECK_DELAY_MS })
     }
 }
 
@@ -249,5 +274,5 @@ priv fn Controller.save(mut c: Controller, move settings: Saved) needs { Setting
         .Some(i) => { c.saved[i] = settings }
         .None => c.saved.push(settings)
     }
-    if !SettingsFile.save(c.saved) { Dialog.tell("The app could not save its settings.") }
+    if !c.can_save || !SettingsFile.save(c.saved) { Dialog.tell("The app could not save its settings.") }
 }

@@ -28,7 +28,7 @@ For the brightness keys, select **Allow the brightness keys…** and allow the a
 
 When the picture is correct, select **Screen shape > Always keep the current shape**. The app applies this shape again each time the monitor reports something else. It never writes to the monitor.
 
-**If the screen stays black,** wait 15 seconds. If it is still black, disconnect the video cable and connect it again.
+**If the screen stays black,** wait 15 seconds. If it is still black, quit the app, then disconnect the video cable and connect it again. This last step is not tested.
 
 ## Contribute
 

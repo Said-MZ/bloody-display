@@ -27,6 +27,7 @@ pub extern service Quartz {
     fn begin(mut config: Option<Obj>) -> i32 = "CGBeginDisplayConfiguration";
     fn complete(config: Option<Obj>, option: u32) -> i32 = "CGCompleteDisplayConfiguration";
     fn cancel(config: Option<Obj>) -> i32 = "CGCancelDisplayConfiguration";
+    fn restore_permanent() = "CGRestorePermanentDisplayConfiguration";
     // Private.
     fn mode_count(id: u32, mut count: i32) -> i32 = "CGSGetNumberOfDisplayModes";
     fn mode_number(id: u32, mut number: i32) -> i32 = "CGSGetCurrentDisplayMode";
@@ -69,6 +70,10 @@ pub extern service Kernel {
         timeout: f64, flags: u64, icon: Option<Obj>, sound: Option<Obj>, localization: Option<Obj>
         header: Obj, message: Obj, first: Obj, second: Option<Obj>, third: Option<Obj>, mut response: u64
     ) -> i32 = "CFUserNotificationDisplayAlert";
+    fn notice(
+        timeout: f64, flags: u64, icon: Option<Obj>, sound: Option<Obj>, localization: Option<Obj>
+        header: Obj, message: Obj, button: Obj
+    ) -> i32 = "CFUserNotificationDisplayNotice";
 }
 
 /// The menu bar, the event loop, and small Foundation helpers.
@@ -165,7 +170,7 @@ pub extern service Cocoa {
     @objc("unregisterAndReturnError:") fn unregister_login(s: Obj, error: Option<Obj>) -> bool;
 }
 
-/// The run loop mode that the event loop and the keyboard tap share.
+/// The run loop mode of the event loop. An open menu uses another one.
 pub const DEFAULT_MODE: str = "kCFRunLoopDefaultMode"
 
 /// Runs `f`, then frees the temporary objects that macOS made in it.

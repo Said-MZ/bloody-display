@@ -36,7 +36,7 @@ macOS runs its own loop while a menu is open, so ours stops. A menu slider would
 
 The controller makes the change, then calls `Dialog.keep`. The answer is `false` after 15 seconds, and then the controller goes back. "Undo" is the default button, because the user can press Return on a screen that they cannot read.
 
-A question stops the event loop. The loop turns the keyboard tap off for that time, because a stopped tap delays every key.
+If the undo fails, macOS restores all permanent modes. `Dialog.tell` does not wait, so only a question stops the event loop. The loop turns the keyboard tap off for that time, because a stopped tap delays every key.
 
 A trial mode uses `kCGConfigureForAppOnly`, so macOS also undoes it if the app crashes. Screen data has no such protection.
 
@@ -44,12 +44,12 @@ A trial mode uses `kCGConfigureForAppOnly`, so macOS also undoes it if the app c
 
 It runs only for data that the user saw and kept. Two limits protect the user:
 
-- **Two attempts.** Each attempt causes a screen change, which causes a refresh. The limit stops a loop. A success resets the count.
-- **Ten seconds.** If the display is not back by then, the app restores the factory data and turns the feature off.
+- **Two attempts.** Each attempt causes a screen change, which causes a refresh. The limit stops a loop. A success or a wake resets the count.
+- **Ten seconds.** If the display is not back by then, the app restores the factory data and turns the feature off. A wake starts this time again. The app cannot see the difference between a failure and a cable that you disconnect in these ten seconds.
 
 ## Settings
 
-`~/Library/Application Support/Bloody Display/settings.json`. The app moves a damaged file to `settings.json.damaged`.
+`~/Library/Application Support/Bloody Display/settings.json`. The app moves a damaged file to `settings.json.damaged`. If it cannot read or move a file, it does not save.
 
 ## Add a feature
 

@@ -36,6 +36,8 @@ pub layer QuartzScreens: bloody.core.Screens needs { Quartz, Cocoa } {
         }
         accept(Quartz.complete(config, if permanent { PERMANENTLY } else { FOR_APP_ONLY }))?
     }
+
+    fn end_trial() { Quartz.restore_permanent() }
 }
 
 /// Fails unless `code` is `kCGErrorSuccess` or `kIOReturnSuccess`.

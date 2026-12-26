@@ -11,6 +11,7 @@ layer OneDisplay: bloody.core.Screens, bloody.core.ScreenLink, bloody.core.Color
         }]
     }
     fn set_mode(id: u32, mode: bloody.core.Mode, permanent: bool) {}
+    fn end_trial() {}
     fn port(id: u32) -> Option<u64> { .None }
     fn current(port: u64) -> Option<bloody.core.ScreenData> { .None }
     fn override_with(port: u64, data: bloody.core.ScreenData) {}
@@ -18,7 +19,7 @@ layer OneDisplay: bloody.core.Screens, bloody.core.ScreenLink, bloody.core.Color
     fn read(id: u32) -> Vec<f32> { [] }
     fn write(id: u32, table: Vec<f32>) {}
     fn reset() {}
-    fn load() -> Vec<bloody.core.Saved> { [bloody.core.Saved { monitor: "1-2-3", brightness: 8, screen_data: "", automatic: false }] }
+    fn load() -> Option<Vec<bloody.core.Saved>> { .Some([bloody.core.Saved { monitor: "1-2-3", brightness: 8, screen_data: "", automatic: false }]) }
     fn save(all: Vec<bloody.core.Saved>) -> bool { true }
     fn keep(question: str) -> bool { false }
     fn tell(message: str) {}

@@ -35,3 +35,7 @@ The event tap is public. The bits inside a media key event are not documented. T
 ## The app with BetterDisplay
 
 Both apps use a session event tap for the brightness keys, and the first tap in the list gets the key. BetterDisplay can move its tap to the front again, for example after a mode change. Measured with `CGGetEventTapList`. Quit BetterDisplay before you test the keys.
+
+## The run loop of the key tap
+
+The tap source needs `kCFRunLoopDefaultMode` and `NSEventTrackingRunLoopMode`. Measured: with the text `kCFRunLoopCommonModes`, no key arrived. With the default mode only, macOS can stop the tap while a menu is open. Test both states after a change, because no automatic test covers this.

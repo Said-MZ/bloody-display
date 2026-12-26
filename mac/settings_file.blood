@@ -3,18 +3,26 @@ namespace bloody.mac
 
 pub layer JsonSettings(move folder: str): bloody.core.SettingsFile needs { std.sys.Fs, std.sys.Stdio } {
     /// A damaged file moves to `settings.json.damaged`, so that a later save does not destroy it.
-    fn load() -> Vec<bloody.core.Saved> {
+    fn load() -> Option<Vec<bloody.core.Saved>> {
         let path = "$folder/settings.json"
         try {
-            if !std.sys.Fs.exists(path)? { return [] }
-            std.json.decode<Vec<bloody.core.Saved>>(std.sys.Fs.read_text(path)?)?
+            if !std.sys.Fs.exists(path)? { return .Some([]) }
+            .Some(std.json.decode<Vec<bloody.core.Saved>>(std.sys.Fs.read_text(path)?)?)
         } catch {
-            std.sys.IoError { .. } => []
+            std.sys.IoError { path: at, kind } => {
+                std.sys.Stdio.eprintln("cannot read $at: $kind")
+                .None
+            }
             std.json.Bad { .. } | std.Malformed { .. } => {
-                try { std.sys.Fs.rename(path, "$path.damaged")? } catch {
-                    std.sys.IoError { path: at, kind } => std.sys.Stdio.eprintln("cannot move $at: $kind")
+                try {
+                    std.sys.Fs.rename(path, "$path.damaged")?
+                    .Some([])
+                } catch {
+                    std.sys.IoError { path: at, kind } => {
+                        std.sys.Stdio.eprintln("cannot move $at: $kind")
+                        .None
+                    }
                 }
-                []
             }
         }
     }

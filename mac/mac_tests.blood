@@ -5,9 +5,9 @@ const SAVED: bloody.core.Saved = bloody.core.Saved { monitor: "1-2-3", brightnes
 
 test "settings survive a restart" {
     provide { std.sys.MemFs, std.sys.Stdio.Null, JsonSettings("/home/a/Bloody Display") } {
-        assert bloody.core.SettingsFile.load().len() == 0
+        assert bloody.core.SettingsFile.load() == .Some([])
         assert bloody.core.SettingsFile.save([SAVED])
-        assert bloody.core.SettingsFile.load() == [SAVED]
+        assert bloody.core.SettingsFile.load() == .Some([SAVED])
     }
 }
 
@@ -15,8 +15,15 @@ test "a damaged settings file is kept under another name" {
     provide { std.sys.MemFs, std.sys.Stdio.Null, JsonSettings("/d") } {
         std.sys.Fs.make_dir_all("/d")?
         std.sys.Fs.write_atomic("/d/settings.json", "[{]")?
-        assert bloody.core.SettingsFile.load().len() == 0
+        assert bloody.core.SettingsFile.load() == .Some([])
         assert std.sys.Fs.read_text("/d/settings.json.damaged")? == "[{]"
+    }
+}
+
+test "a settings file that the app cannot read is not an empty one" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, JsonSettings("/d") } {
+        std.sys.Fs.make_dir_all("/d/settings.json")?
+        assert bloody.core.SettingsFile.load() is .None
     }
 }
 

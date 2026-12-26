@@ -14,6 +14,7 @@ namespace bloody.mac
     /// The display under the pointer at the last key press.
     pub step_display: u32
     pub screens_changed: u32
+    pub woke: u32
     /// macOS stops a keyboard tap that is too slow.
     pub tap_stopped: u32
 }
@@ -21,6 +22,7 @@ namespace bloody.mac
 pub extern service Callbacks {
     @c_symbol("bloody_on_menu") fn on_menu() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
     @c_symbol("bloody_on_screens") fn on_screens() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
+    @c_symbol("bloody_on_wake") fn on_wake() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
     @c_symbol("bloody_on_key") fn on_key() -> std.ffi.CFn<fn(Option<std.ffi.Ptr<u8>>, u32, Obj, std.ffi.MutPtr<Inbox>) -> Option<Obj>>;
 }
 
@@ -41,6 +43,7 @@ pub fn make_receiver() -> Obj needs { Cocoa, Callbacks } {
     let .Some(class) = Cocoa.make_class(Cocoa.object_class(), c"BloodyReceiver", 0) else { return Cocoa.make(Cocoa.object_class()) }
     let _ = Cocoa.add_method(class, menu_action(), Callbacks.on_menu(), c"v@:@")
     let _ = Cocoa.add_method(class, screens_action(), Callbacks.on_screens(), c"v@:@")
+    let _ = Cocoa.add_method(class, wake_action(), Callbacks.on_wake(), c"v@:@")
     Cocoa.register_class(class)
     Cocoa.make_instance(class, std.mem.size_of<Inbox>())
 }
@@ -48,20 +51,28 @@ pub fn make_receiver() -> Obj needs { Cocoa, Callbacks } {
 pub fn menu_action() -> Selector needs { Cocoa } { Cocoa.selector(c"bloodyMenu:") }
 pub fn screens_action() -> Selector needs { Cocoa } { Cocoa.selector(c"bloodyScreens:") }
 
+fn wake_action() -> Selector needs { Cocoa } { Cocoa.selector(c"bloodyWake:") }
+
 /// Reports every change of the screens, and every wake.
 pub fn watch_screens(receiver: Obj) needs { Cocoa } {
     let screens = text("NSApplicationDidChangeScreenParametersNotification")
     let wake = text("NSWorkspaceDidWakeNotification")
     Cocoa.observe(Cocoa.default_center(Cocoa.center_class()), receiver, screens_action(), screens, .None)
-    Cocoa.observe(Cocoa.workspace_center(Cocoa.workspace(Cocoa.workspace_class())), receiver, screens_action(), wake, .None)
+    Cocoa.observe(Cocoa.workspace_center(Cocoa.workspace(Cocoa.workspace_class())), receiver, wake_action(), wake, .None)
 }
 
 /// What happened since the last call. This empties the inbox.
 pub fn take_inbox(receiver: Obj) -> Inbox needs { Cocoa, std.Unsafe } {
     let inbox = Cocoa.extra_bytes(receiver)
     let seen = inbox.read()
-    inbox.write(Inbox { tag: 0, steps: 0, step_display: 0, screens_changed: 0, tap_stopped: 0 })
+    inbox.write(Inbox { tag: 0, steps: 0, step_display: 0, screens_changed: 0, woke: 0, tap_stopped: 0 })
     seen
+}
+
+/// Ignores a click that came while another command ran, because its tag belongs to the old menu.
+pub fn drop_click(receiver: Obj) needs { Cocoa, std.Unsafe } {
+    let inbox = Cocoa.extra_bytes(receiver)
+    inbox.write(Inbox { tag: 0, ..inbox.read() })
 }
 
 @c_fn("bloody_on_menu")
@@ -79,6 +90,15 @@ pub fn on_screens(this: Obj, _cmd: Selector, _notification: Option<Obj>) {
     provide { Cocoa, std.Unsafe } {
         let inbox = Cocoa.extra_bytes(this)
         inbox.write(Inbox { screens_changed: 1, ..inbox.read() })
+        wake()
+    }
+}
+
+@c_fn("bloody_on_wake")
+pub fn on_wake(this: Obj, _cmd: Selector, _notification: Option<Obj>) {
+    provide { Cocoa, std.Unsafe } {
+        let inbox = Cocoa.extra_bytes(this)
+        inbox.write(Inbox { woke: 1, ..inbox.read() })
         wake()
     }
 }
@@ -154,7 +174,11 @@ pub fn start_key_tap(receiver: Obj) -> Option<Obj> needs { Quartz, Kernel, Cocoa
     // A session tap, in front of the other taps, that can remove events.
     let .Some(tap) = Quartz.create_tap(1, 0, 0, mask, Callbacks.on_key(), Cocoa.extra_bytes(receiver)) else { return .None }
     let .Some(source) = Kernel.make_source(.None, tap, 0) else { return .None }
-    with_pool() { Kernel.add_source(Kernel.main_run_loop(), source, text(DEFAULT_MODE)) }
+    // Without the second mode, an open menu delays every key press. `kCFRunLoopCommonModes` had no effect as text.
+    with_pool() {
+        Kernel.add_source(Kernel.main_run_loop(), source, text(DEFAULT_MODE))
+        Kernel.add_source(Kernel.main_run_loop(), source, text("NSEventTrackingRunLoopMode"))
+    }
     Kernel.release(source)
     .Some(tap)
 }

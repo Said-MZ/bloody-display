@@ -53,7 +53,8 @@ fn run() needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.U
         bloody.mac.with_pool() { handle_one_event(app, wait) }
 
         let inbox = bloody.mac.take_inbox(receiver)
-        if inbox.screens_changed != 0 { refresh_at = .Some(now_ms() + SETTLE_MS) }
+        if inbox.woke != 0 { controller.wake(now_ms()) }
+        if inbox.screens_changed != 0 || inbox.woke != 0 { refresh_at = .Some(now_ms() + SETTLE_MS) }
         if inbox.tap_stopped != 0 && tap is .Some(t) { bloody.mac.Quartz.enable_tap(t, true) }
         for _ in 0..inbox.steps.abs() { controller.step_brightness(inbox.step_display, inbox.steps > 0) }
         if inbox.tag > 0 && inbox.tag.to_u64() <= commands.len() {
@@ -62,6 +63,7 @@ fn run() needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.U
             let go_on = perform(mut controller, commands[inbox.tag.to_u64() - 1])
             if tap is .Some(t) { bloody.mac.Quartz.enable_tap(t, true) }
             if !go_on { break }
+            bloody.mac.drop_click(receiver)
         }
         changed = inbox.tag > 0 || inbox.steps != 0
     }

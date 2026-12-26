@@ -12,18 +12,20 @@ const OK: i64 = 1
 pub layer SystemDialogs: bloody.core.Dialog needs { Kernel, Cocoa } {
     /// "Undo" is the default button, so that the Return key is safe when the picture is unreadable.
     fn keep(question: str) -> bool {
-        alert(KEEP_SECONDS, question, "The app goes back in 15 seconds if you do not answer.", "Undo", "Keep") == SECOND_BUTTON
+        let response: u64 = 0
+        let result = with_pool() {
+            Kernel.alert(
+                KEEP_SECONDS, PLAIN, .None, .None, .None, text(question)
+                text("The app goes back in 15 seconds if you do not answer."), text("Undo"), .Some(text("Keep")), .None, mut response
+            )
+        }
+        result == 0 && response == SECOND_BUTTON
     }
-    fn tell(message: str) { let _ = alert(0.0, "Bloody Display", message, "OK", "") }
-}
 
-/// Returns the response code. A zero `seconds` waits without a limit.
-fn alert(seconds: f64, header: str, message: str, first: str, second: str) -> u64 needs { Kernel, Cocoa } {
-    let response: u64 = 0
-    with_pool() {
-        let other: Option<Obj> = if second == "" { .None } else { .Some(text(second)) }
-        let result = Kernel.alert(seconds, PLAIN, .None, .None, .None, text(header), text(message), text(first), other, .None, mut response)
-        if result == 0 { response } else { 0 }
+    fn tell(message: str) {
+        with_pool() {
+            let _ = Kernel.notice(0.0, PLAIN, .None, .None, .None, text("Bloody Display"), text(message), text("OK"))
+        }
     }
 }
 

@@ -9,6 +9,8 @@ pub service Screens {
     fn list() -> Vec<Display>;
     /// A trial mode ends when the app ends. A permanent mode stays.
     fn set_mode(id: u32, mode: Mode, permanent: bool) fails { Refused };
+    /// Gives all displays their permanent modes again.
+    fn end_trial();
 }
 
 /// The video connection of an external display. A port stays valid when macOS drops the display.
@@ -30,7 +32,8 @@ pub service ColorTables {
 }
 
 pub service SettingsFile {
-    fn load() -> Vec<Saved>;
+    /// `None` when a file exists but the app can neither read it nor move it. A save would destroy it.
+    fn load() -> Option<Vec<Saved>>;
     /// False when the file could not be written.
     fn save(all: Vec<Saved>) -> bool;
 }
@@ -38,5 +41,6 @@ pub service SettingsFile {
 pub service Dialog {
     /// Waits for an answer. No answer in 15 seconds is `false`, because the picture can be unreadable.
     fn keep(question: str) -> bool;
+    /// Does not wait for the user.
     fn tell(message: str);
 }
