@@ -110,7 +110,8 @@ pub fn Controller.set_brightness(mut c: Controller, id: u32, level: u32) needs {
     let settings = c.settings(monitor)
     if settings.brightness == allowed { return }
     c.save(Saved { brightness: allowed, ..settings })
-    if c.tables.get_view(id) is .Some(original) && original.len() > 0 { return c.dim(id, allowed) }
+    let has_table = match c.tables.get_view(id) { .Some(t) => t.len() > 0, .None => false }
+    if has_table { return c.dim(id, allowed) }
     // macOS gave no table before. A slider can have dimmed the picture, so start from the macOS tables.
     c.dimmed = true
     c.apply_dimming()
