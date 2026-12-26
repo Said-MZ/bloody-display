@@ -23,6 +23,8 @@ struct World {
     unreadable: bool = false
     /// A second external display with ID 3.
     second: Option<Monitor> = .None
+    /// The second display always has the data of variant 9.
+    second_works: bool = false
     lost_by_trial: bool = false
     changed_id: u32 = 0
     ended_trials: u64 = 0
@@ -43,7 +45,7 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
         std.sync.Shared.with_mutex(state, { (mut w: World) -> World => World {
             connected: w.connected, refuses: w.refuses, ignores_override: w.ignores_override, answer: w.answer
             mode: w.mode, permanent: w.permanent, active: w.active.clone(), applied: w.applied, level: w.level
-            resets: w.resets, questions: w.questions, messages: w.messages, file: w.file.clone(), unreadable: w.unreadable, second: w.second
+            resets: w.resets, questions: w.questions, messages: w.messages, file: w.file.clone(), unreadable: w.unreadable, second: w.second, second_works: w.second_works
             lost_by_trial: w.lost_by_trial, changed_id: w.changed_id, ended_trials: w.ended_trials, restored: w.restored.clone()
         } })
     }
@@ -79,7 +81,9 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
 
     fn port(id: u32) -> Option<u64> { if id >= 2 { .Some(id.to_u64() - 2) } else { .None } }
     fn current(port: u64) -> Option<ScreenData> {
-        std.sync.Shared.with_mutex(state, { (mut w: World) -> Option<ScreenData> => w.active.clone() })
+        std.sync.Shared.with_mutex(state, { (mut w: World) -> Option<ScreenData> =>
+            if port == 1 && w.second_works { .Some(good_data(9)) } else { w.active.clone() }
+        })
     }
     fn override_with(port: u64, data: ScreenData) fails { Refused } {
         std.sync.Shared.with_mutex(state, { mut w: World =>
@@ -243,6 +247,36 @@ test "each lost display gets its factory data back" {
     }
 }
 
+test "a second attempt starts the check time again" {
+    provide { Mac } {
+        Lab.change({ mut w =>
+            w.ignores_override = true
+            w.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
+        })
+        let c = started()
+        c.refresh(9_000)
+        Lab.change({ mut w => w.connected = false })
+        c.tick(10_000)
+        assert c.settings(LG).automatic
+        c.tick(19_000)
+        assert Lab.world().restored == [0]
+    }
+}
+
+test "an equal monitor that works does not reset the attempt limit" {
+    provide { Mac } {
+        Lab.change({ mut w =>
+            w.second = .Some(LG)
+            w.second_works = true
+            w.ignores_override = true
+            w.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
+        })
+        let c = started()
+        for _ in 0..8 { c.refresh(0) }
+        assert Lab.world().applied == 2
+    }
+}
+
 test "a wake gives the display more time to come back" {
     provide { Mac } {
         Lab.change({ mut w => w.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }] })
@@ -279,8 +313,9 @@ test "settings that the app could not read are never replaced" {
     provide { Mac } {
         Lab.change({ mut w => w.unreadable = true })
         let c = started()
-        c.set_brightness(2, 8)
+        for _ in 0..5 { c.step_brightness(2, false) }
         assert Lab.world().file.len() == 0 && Lab.world().messages == 1
+        assert c.settings(LG).brightness == FULL - 5
     }
 }
 

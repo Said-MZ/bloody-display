@@ -27,16 +27,20 @@ pub struct Controller {
     pub displays: Vec<Display>
     priv saved: Vec<Saved>
     priv can_save: bool
+    /// One message is enough: a held key saves many times.
+    priv told_save_failed: bool
     /// The original color tables of the dimmed displays.
     priv tables: Map<u32, Vec<f32>>
-    priv attempts: Map<str, u64>
+    /// The key is the port, because two monitors can be equal.
+    priv attempts: Map<u64, u64>
     priv checks: Vec<Check>
 }
 
-pub fn Controller.start() -> Controller needs { SettingsFile } {
+pub fn Controller.start() -> Controller needs { SettingsFile, Dialog } {
     let loaded = SettingsFile.load()
     let can_save = loaded is .Some(_)
-    Controller { displays: [], saved: loaded ?? [], can_save, tables: [], attempts: [], checks: [] }
+    if !can_save { Dialog.tell("The app cannot read its settings, so it does not save changes.") }
+    Controller { displays: [], saved: loaded ?? [], can_save, told_save_failed: false, tables: [], attempts: [], checks: [] }
 }
 
 /// Call it on wake, before the refresh. Displays need time to return, and an old failure says nothing now.
@@ -225,18 +229,19 @@ priv fn Controller.apply_automatically(mut c: Controller, id: u32, monitor: Moni
     let .Some(port) = ScreenLink.port(id) else { return }
     let .Some(current) = ScreenLink.current(port) else { return }
     if current == data {
-        let _ = c.attempts.remove(settings.monitor)
+        let _ = c.attempts.remove(port)
         return
     }
     // Each attempt causes a screen change, which calls this function again. The limit stops an endless loop.
-    let attempts = c.attempts.get(settings.monitor) ?? 0
+    let attempts = c.attempts.get(port) ?? 0
     if attempts > MAX_AUTOMATIC_ATTEMPTS { return }
-    c.attempts.insert(settings.monitor.clone(), attempts + 1)
+    c.attempts.insert(port, attempts + 1)
     if attempts == MAX_AUTOMATIC_ATTEMPTS {
         Dialog.tell("The screen did not take its saved shape. The app tries again when the Mac wakes.")
         return
     }
     if override_with(port, data) {
+        c.checks.retain { check => check.port != port }
         c.checks.push(Check { monitor, port, at_ms: now_ms + CHECK_DELAY_MS })
     }
 }
@@ -274,5 +279,7 @@ priv fn Controller.save(mut c: Controller, move settings: Saved) needs { Setting
         .Some(i) => { c.saved[i] = settings }
         .None => c.saved.push(settings)
     }
-    if !c.can_save || !SettingsFile.save(c.saved) { Dialog.tell("The app could not save its settings.") }
+    if !c.can_save || SettingsFile.save(c.saved) || c.told_save_failed { return }
+    c.told_save_failed = true
+    Dialog.tell("The app could not save its settings.")
 }
