@@ -15,7 +15,7 @@ test "a damaged settings file is kept under another name" {
     provide { std.sys.MemFs, std.sys.Stdio.Null, JsonSettings("/d") } {
         std.sys.Fs.make_dir_all("/d")?
         std.sys.Fs.write_atomic("/d/settings.json", "[{]")?
-        assert bloody.core.SettingsFile.load() == .Some([])
+        assert bloody.core.SettingsFile.load()                   == .Some([])
         assert std.sys.Fs.read_text("/d/settings.json.damaged")? == "[{]"
     }
 }
@@ -45,7 +45,7 @@ layer SaveTarget: std.sim.CutSweepTarget needs { bloody.core.SettingsFile, std.s
         std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: 0, ordered_volatile: true })
         save_or_fail(SAVED)?
     }
-    fn run() fails { std.sys.IoError } { save_or_fail(CHANGED)? }
+    fn run()            fails { std.sys.IoError } { save_or_fail(CHANGED)? }
     fn verify() -> bool fails { std.sys.IoError } {
         let loaded = bloody.core.SettingsFile.load()
         loaded == .Some([SAVED]) || loaded == .Some([CHANGED])

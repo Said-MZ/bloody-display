@@ -5,14 +5,14 @@ namespace bloody.mac
 @tag("hardware")
 test "dimming writes the color table and reset restores it" {
     provide { Quartz, Kernel, Cocoa, QuartzScreens, QuartzTables } {
-        let d = external()?
+        let d        = external()?
         let original = bloody.core.ColorTables.read(d.id)
         assert original.len() > 3
         let peak = original.len() / 3 - 1
         bloody.core.ColorTables.write(d.id, [v / 2.0 for v in original])
         let dimmed = bloody.core.ColorTables.read(d.id)
         bloody.core.ColorTables.reset()
-        assert (dimmed[peak] - original[peak] / 2.0).abs() < 0.01
+        assert (dimmed[peak] - original[peak] / 2.0).abs()                       < 0.01
         assert (bloody.core.ColorTables.read(d.id)[peak] - original[peak]).abs() < 0.01
     }
 }

@@ -2,15 +2,15 @@
 namespace bloody.core
 
 struct Room {
-    output: Option<str> = .Some("LG")
-    names: Vec<str> = ["LG"]
-    answers: bool = true
-    refuses: bool = false
-    first_has_port: bool = true
-    volume: u32 = 40
-    max: u32 = 100
-    writes: u64 = 0
-    messages: u64 = 0
+    output:         Option<str> = .Some("LG")
+    names:          Vec<str>    = ["LG"]
+    answers:        bool        = true
+    refuses:        bool        = false
+    first_has_port: bool        = true
+    volume:         u32         = 40
+    max:            u32         = 100
+    writes:         u64         = 0
+    messages:       u64         = 0
 }
 
 service Desk {
@@ -18,7 +18,7 @@ service Desk {
     fn set_monitor(volume: u32, max: u32);
     fn volume() -> u32;
     fn writes() -> u64;
-    fn told() -> u64;
+    fn told()   -> u64;
 }
 
 layer Fake(): Desk, Speaker, Screens, ScreenLink, Dialog {
@@ -27,22 +27,22 @@ layer Fake(): Desk, Speaker, Screens, ScreenLink, Dialog {
     fn change_room(f: fn(mut Room) -> ()) { std.sync.Shared.with_mutex(state, { mut r: Room => f(mut r) }) }
     fn set_monitor(volume: u32, max: u32) {
         std.sync.Shared.with_mutex(state, { mut r: Room =>
-            r.volume = volume
+                r.volume = volume
             r.max = max
         })
     }
-    fn volume() -> u32 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u32 => r.volume }) }
-    fn writes() -> u64 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u64 => r.writes }) }
-    fn told() -> u64 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u64 => r.messages }) }
+    fn volume() -> u32 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u32 => r.volume })   }
+    fn writes() -> u64 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u64 => r.writes })   }
+    fn told()   -> u64 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u64 => r.messages }) }
 
-    fn output() -> Option<str> { std.sync.Shared.with_mutex(state, { (mut r: Room) -> Option<str> => r.output.clone() }) }
+    fn output()               -> Option<str> { std.sync.Shared.with_mutex(state, { (mut r: Room) -> Option<str> => r.output.clone() }) }
     fn read_volume(port: u64) -> Option<Reading> {
         std.sync.Shared.with_mutex(state, { (mut r: Room) -> Option<Reading> => if r.answers { .Some(Reading { now: r.volume, max: r.max }) } else { .None } })
     }
     fn write_volume(port: u64, value: u32) fails { Refused } {
         let ok = std.sync.Shared.with_mutex(state, { (mut r: Room) -> bool =>
-            if r.refuses { return false }
-            r.volume = value
+                if r.refuses { return false }
+            r.volume  = value
             r.writes += 1
             true
         })
@@ -50,7 +50,7 @@ layer Fake(): Desk, Speaker, Screens, ScreenLink, Dialog {
     }
 
     fn list() -> Vec<Display> {
-        let names = std.sync.Shared.with_mutex(state, { (mut r: Room) -> Vec<str> => r.names.clone() })
+        let names             = std.sync.Shared.with_mutex(state, { (mut r: Room) -> Vec<str> => r.names.clone() })
         let out: Vec<Display> = []
         for name in names {
             out.push(Display { id: out.len().to_u32() + 1, monitor: Monitor { vendor: 1, model: 2, serial: 3 }, name: name.clone(), built_in: false, current: .None, modes: [] })
@@ -59,12 +59,12 @@ layer Fake(): Desk, Speaker, Screens, ScreenLink, Dialog {
     }
     fn set_mode(id: u32, mode: Mode, persistence: Persistence) fails { Refused } {}
     fn end_trial() {}
-    fn port(id: u32) -> Option<u64> { if std.sync.Shared.with_mutex(state, { (mut r: Room) -> bool => r.first_has_port }) || id > 1 { .Some(id.to_u64()) } else { .None } }
-    fn current(port: u64) -> Option<ScreenData> { .None }
-    fn override_with(port: u64, data: ScreenData) fails { Refused } {}
-    fn restore_factory(port: u64) fails { Refused } {}
-    fn keep(question: str) -> bool { false }
-    fn tell(message: str) { std.sync.Shared.with_mutex(state, { mut r: Room => r.messages += 1 }) }
+    fn port(id: u32)       -> Option<u64>        { if std.sync.Shared.with_mutex(state, { (mut r: Room) -> bool => r.first_has_port }) || id > 1 { .Some(id.to_u64()) } else { .None } }
+    fn current(port: u64)  -> Option<ScreenData> { .None }
+    fn override_with(port: u64, data: ScreenData)              fails { Refused } {}
+    fn restore_factory(port: u64)                              fails { Refused } {}
+    fn keep(question: str) -> bool               { false }
+    fn tell(message: str)                        { std.sync.Shared.with_mutex(state, { mut r: Room => r.messages += 1 }) }
 }
 
 fn ready() -> Volume needs { Speaker, Screens, ScreenLink } {
@@ -210,8 +210,8 @@ test "each key press changes a monitor with few volume values" {
 
 test "no order of keys and slider moves leaves the range of the monitor" (seed: u64) {
     // Not a `Tape` parameter: Blood runs those without locks, and the fake monitor has one.
-    let t = std.tape.fresh(seed)
-    let max = t.uint_span(1, 0xFFFF).to_u32()
+    let t     = std.tape.fresh(seed)
+    let max   = t.uint_span(1, 0xFFFF).to_u32()
     let start = t.uint_span(0, max.to_u64()).to_u32()
     provide { Fake } {
         Desk.set_monitor(start, max)

@@ -16,5 +16,6 @@ jobs:
           curl -fsSLo "$RUNNER_TEMP/install.sh" https://github.com/anomalyco/blood/raw/v0.0.23/tools/install/install.sh
           sh "$RUNNER_TEMP/install.sh" --version 0.0.23
       - run: make check
+      - run: make format-check
       - run: make test
       - run: make app

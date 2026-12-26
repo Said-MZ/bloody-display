@@ -46,7 +46,7 @@ test "an imported shape goes back when the user does not keep it" {
         let c = started()
         c.import_shape(2, good_data(9).bytes())
         assert Lab.world().applied == 2
-        assert Lab.world().active == .Some(good_data(1))
+        assert Lab.world().active  == .Some(good_data(1))
         assert !c.saved(LG).automatic
     }
 }
@@ -62,7 +62,7 @@ test "import refuses the data of another monitor" {
 test "automatic screen data stops after two failed attempts" {
     provide { Mac } {
         Lab.change({ mut w =>
-            w.ignores_override = true
+                w.ignores_override = true
             w.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
         })
         let c = started()
@@ -77,11 +77,11 @@ test "automatic screen data stops after two failed attempts" {
 test "each lost display gets its factory data back" {
     provide { Mac } {
         Lab.change({ mut w =>
-            let other = Monitor { vendor: 9, model: 9, serial: 9 }
-            w.second = .Some(other)
+                let other = Monitor { vendor: 9, model: 9, serial: 9 }
+            w.second           = .Some(other)
             w.ignores_override = true
-            w.file = [
-                Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }
+            w.file             = [
+                Saved { monitor: LG.key(),    brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }
                 Saved { monitor: other.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }
             ]
         })
@@ -95,7 +95,7 @@ test "each lost display gets its factory data back" {
 test "a second attempt starts the check time again" {
     provide { Mac } {
         Lab.change({ mut w =>
-            w.ignores_override = true
+                w.ignores_override = true
             w.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
         })
         let c = started()
@@ -111,10 +111,10 @@ test "a second attempt starts the check time again" {
 test "an equal monitor that works does not reset the attempt limit" {
     provide { Mac } {
         Lab.change({ mut w =>
-            w.second = .Some(LG)
-            w.second_works = true
+                w.second = .Some(LG)
+            w.second_works     = true
             w.ignores_override = true
-            w.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
+            w.file             = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
         })
         let c = started()
         for _ in 0..8 { c.refresh(0) }
@@ -145,7 +145,7 @@ test "a mode change goes to the selected one of two equal monitors" {
 test "macOS ends the trial when the display is gone" {
     provide { Mac } {
         Lab.change({ mut w =>
-            w.answer = false
+                w.answer = false
             w.lost_by_trial = true
         })
         let c = started()

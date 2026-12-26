@@ -2,15 +2,15 @@
 namespace bloody.mac
 
 priv const MAX_WAITING_STEPS: i32 = 2
-priv const KEY_DOWN: u32 = 10
-priv const KEY_UP: u32 = 11
+priv const KEY_DOWN:          u32 = 10
+priv const KEY_UP:            u32 = 11
 /// `NX_SYSDEFINED` in `IOLLEvent.h`. Media keys arrive with this type.
-priv const SYSTEM_DEFINED: u32 = 14
+priv const SYSTEM_DEFINED:    u32 = 14
 /// `kCGEventTapDisabledByTimeout` and `kCGEventTapDisabledByUserInput` in `CGEventTypes.h`.
-priv const TAP_STOPPED: u32 = 0xFFFF_FFFE
+priv const TAP_STOPPED:       u32 = 0xFFFF_FFFE
 /// `kCGKeyboardEventAutorepeat` and `kCGKeyboardEventKeycode` in `CGEventTypes.h`.
-priv const REPEAT_FIELD: u32 = 8
-priv const KEY_CODE_FIELD: u32 = 9
+priv const REPEAT_FIELD:      u32 = 8
+priv const KEY_CODE_FIELD:    u32 = 9
 
 @derive(Copy, Eq, Show)
 pub enum Key { BrightnessUp, BrightnessDown, VolumeUp, VolumeDown, Mute }
@@ -45,9 +45,9 @@ pub fn KeyPress.from_key_code(code: i64, phase: Phase) -> Option<KeyPress> {
         0x48 => .VolumeUp
         0x49 => .VolumeDown
         0x4A => .Mute
-        144 => .BrightnessUp
-        145 => .BrightnessDown
-        _ => return .None
+        144  => .BrightnessUp
+        145  => .BrightnessDown
+        _    => return .None
     }
     .Some(KeyPress { key, phase })
 }
@@ -55,10 +55,10 @@ pub fn KeyPress.from_key_code(code: i64, phase: Phase) -> Option<KeyPress> {
 /// `None` until the user allows the app in Accessibility.
 pub fn start_key_tap(receiver: Obj) -> Option<Obj> needs { Quartz, Kernel, Cocoa, Callbacks } {
     if !Quartz.is_trusted(.None) { return .None }
-    let one: u64 = 1
-    let mask = (one << KEY_DOWN) | (one << KEY_UP) | (one << SYSTEM_DEFINED)
+    let one: u64      = 1
+    let mask          = (one << KEY_DOWN) | (one << KEY_UP) | (one << SYSTEM_DEFINED)
     // A session tap, in front of the other taps, that can remove events.
-    let .Some(tap) = Quartz.create_tap(1, 0, 0, mask, Callbacks.on_key(), Cocoa.extra_bytes(receiver)) else { return .None }
+    let .Some(tap)    = Quartz.create_tap(1, 0, 0, mask, Callbacks.on_key(), Cocoa.extra_bytes(receiver)) else { return .None }
     let .Some(source) = Kernel.make_source(.None, tap.as_obj(), 0) else {
         tap.release()
         return .None
@@ -76,7 +76,7 @@ pub fn start_key_tap(receiver: Obj) -> Option<Obj> needs { Quartz, Kernel, Cocoa
 pub fn ask_for_keys() needs { Quartz, Cocoa } {
     with_pool() {
         let yes = Cocoa.number(Cocoa.number_class(), true)
-        let _ = Quartz.is_trusted(.Some(Cocoa.dictionary(Cocoa.dictionary_class(), yes, text("AXTrustedCheckOptionPrompt"))))
+        let _   = Quartz.is_trusted(.Some(Cocoa.dictionary(Cocoa.dictionary_class(), yes, text("AXTrustedCheckOptionPrompt"))))
     }
 }
 
@@ -88,10 +88,10 @@ pub fn on_key(_proxy: Option<std.ffi.Ptr<u8>>, kind: u32, event: Obj, inbox: std
             post(inbox) { mut i => i.tap_stopped = true }
             return .Some(event)
         }
-        let decoded = with_pool() { press_of(kind, event) }
+        let decoded      = with_pool() { press_of(kind, event) }
         let .Some(press) = decoded else { return .Some(event) }
-        let display = external_display_at(Quartz.event_location(event))
-        let .Some(next) = inbox.read().after(press, display) else { return .Some(event) }
+        let display      = external_display_at(Quartz.event_location(event))
+        let .Some(next)  = inbox.read().after(press, display) else { return .Some(event) }
         if press.phase != .Up { post(inbox) { mut i => i = next } }
         .None
     }
@@ -101,8 +101,8 @@ pub fn on_key(_proxy: Option<std.ffi.Ptr<u8>>, kind: u32, event: Obj, inbox: std
 pub fn Inbox.after(inbox: Inbox, press: KeyPress, display: Option<u32>) -> Option<Inbox> {
     match press.key {
         .BrightnessUp | .BrightnessDown => {
-            let .Some(id) = display else { return .None }
-            let by: i32 = if press.key == .BrightnessUp { 1 } else { -1 }
+            let .Some(id) = display                             else { return .None }
+            let by: i32   = if press.key == .BrightnessUp { 1 } else { -1           }
             .Some(Inbox { steps: inbox.steps + by, step_display: id, ..inbox })
         }
         _ if !inbox.owns_volume => .None
@@ -117,9 +117,9 @@ pub fn Inbox.after(inbox: Inbox, press: KeyPress, display: Option<u32>) -> Optio
 }
 
 priv fn external_display_at(point: Point) -> Option<u32> needs { Quartz } {
-    let ids: Vec<u32> = [0]
-    let count: u32 = 0
-    let _ = Quartz.at_point(point, 1, mut ids, mut count)
+    let ids:   Vec<u32> = [0]
+    let count: u32      = 0
+    let _               = Quartz.at_point(point, 1, mut ids, mut count)
     if count == 0 || Quartz.is_built_in(ids[0]) != 0 { .None } else { .Some(ids[0]) }
 }
 

@@ -8,7 +8,7 @@ test "a read empties the inbox but keeps what the callbacks need" {
         set_owns_volume(receiver, true)
         set_volume_slider(receiver, .Some(receiver))
         change(Cocoa.extra_bytes(receiver)) { mut i =>
-            i.tag = 3
+                i.tag = 3
             i.slid = true
         }
         let first = take_inbox(receiver)

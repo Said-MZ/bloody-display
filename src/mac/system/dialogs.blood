@@ -1,19 +1,19 @@
 /// Windows that ask or tell the user something.
 namespace bloody.mac
 
-priv const KEEP_SECONDS: f64 = 15.0
+priv const KEEP_SECONDS:  f64 = 15.0
 /// `kCFUserNotificationPlainAlertLevel` and `kCFUserNotificationAlternateResponse` in `CFUserNotification.h`.
-priv const PLAIN: u64 = 3
+priv const PLAIN:         u64 = 3
 priv const SECOND_BUTTON: u64 = 1
 /// `NSModalResponseOK` in `NSApplication.h`.
-priv const OK: i64 = 1
+priv const OK:            i64 = 1
 
 /// macOS shows these alerts from its own process, and closes them when the time ends.
 pub layer SystemDialogs: bloody.core.Dialog needs { Kernel, Cocoa } {
     /// "Undo" is the default button, so that the Return key is safe when the picture is unreadable.
     fn keep(question: str) -> bool {
         let response: u64 = 0
-        let result = with_pool() {
+        let result        = with_pool() {
             Kernel.alert(
                 KEEP_SECONDS, PLAIN, .None, .None, .None, text(question)
                 text("The app goes back in 15 seconds if you do not answer."), text("Undo"), .Some(text("Keep")), .None, mut response
@@ -35,7 +35,7 @@ pub fn choose_file() -> Option<str> needs { Cocoa } {
         Cocoa.activate(Cocoa.app(Cocoa.app_class()), true)
         let panel = Cocoa.open_panel(Cocoa.panel_class())
         if Cocoa.run_modal(panel) != OK { return .None }
-        let .Some(url) = Cocoa.url(panel) else { return .None }
+        let .Some(url)  = Cocoa.url(panel)    else { return .None }
         let .Some(path) = Cocoa.url_path(url) else { return .None }
         .Some(text_of(path))
     }

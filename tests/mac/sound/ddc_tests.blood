@@ -3,7 +3,7 @@ namespace bloody.mac
 
 test "volume packets match the ones that a monitor accepted" {
     assert volume_command(40) == [0x84, 0x03, 0x62, 0x00, 0x28, 0xF2]
-    assert volume_question() == [0x82, 0x01, 0x62, 0xDE]
+    assert volume_question()  == [0x82, 0x01, 0x62, 0xDE]
     let answer: Vec<u8> = [0x6E, 0x88, 0x02, 0x00, 0x62, 0x00, 0x00, 0x64, 0x00, 0x28, 0x9A, 0x00]
     assert volume_answer(answer) == .Some(bloody.core.Reading { now: 40, max: 100 })
     answer[9] = 0x29
@@ -14,8 +14,8 @@ test "volume packets match the ones that a monitor accepted" {
 
 test "one wrong byte in an answer is always refused" (seed: u64, mut t: std.Tape) {
     let answer: Vec<u8> = [0x6E, 0x88, 0x02, 0x00, 0x62, 0x00, 0x00, 0x64, 0x00, 0x28, 0x9A]
-    let at = t.pick(answer.len())
-    answer[at] ^= t.uint_span(1, 255).to_u8()
+    let at              = t.pick(answer.len())
+    answer[at]         ^= t.uint_span(1, 255).to_u8()
     assert volume_answer(answer) is .None
 }
 
@@ -29,7 +29,7 @@ fn answer_with(now: u64, max: u64) -> Vec<u8> {
 
 test "the full volume is valid, and a maximum of zero is not" {
     assert volume_answer(answer_with(100, 100)) == .Some(bloody.core.Reading { now: 100, max: 100 })
-    assert volume_answer(answer_with(0, 0)) is .None
+    assert volume_answer(answer_with(0, 0))     is .None
 }
 
 test "an answer never gives a volume above the maximum" (seed: u64, mut t: std.Tape) {
@@ -37,6 +37,6 @@ test "an answer never gives a volume above the maximum" (seed: u64, mut t: std.T
     let now = t.pick(0x1_0000)
     match volume_answer(answer_with(now, max)) {
         .Some(r) => assert r.now.to_u64() == now && r.max.to_u64() == max && now <= max && max > 0
-        .None => assert now > max || max == 0
+        .None    => assert now > max || max == 0
     }
 }
