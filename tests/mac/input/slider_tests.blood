@@ -4,7 +4,10 @@ namespace bloody.mac
 /// The sound changes by one and the picture is darker for a moment.
 @tag("hardware")
 test "the sliders change the monitor from their callbacks" {
-    provide { Quartz, Kernel, Cocoa, Callbacks, Audio, std.Unsafe, QuartzScreens, QuartzTables, VideoLink, MonitorSpeaker, std.sys.Clock.Live } {
+    provide {
+        Quartz, Kernel, Cocoa, Callbacks, Audio, std.Unsafe, QuartzScreens, QuartzTables, VideoLink,
+        MonitorSpeaker, std.sys.Clock.Live
+    } {
         let controls = bloody.core.Volume.new()
         controls.refresh(0)
         let .Some(port)   = controls.port    else { return assert false }
@@ -19,7 +22,13 @@ test "the sliders change the monitor from their callbacks" {
 
         let other  = if before.now > 0 { before.now - 1 } else { 1 }
         let volume = make_slider(item, SliderSpec {
-            name: "Volume", symbol: "speaker.wave.2.fill", target: port.to_i64(), value: other, min: 0, max: before.max, action: volume_action()
+            name:   "Volume"
+            symbol: "speaker.wave.2.fill"
+            target: port.to_i64()
+            value:  other
+            min:    0
+            max:    before.max
+            action: volume_action()
         }, receiver)
         remember(volume, before.now)
         on_volume(receiver, volume_action(), .Some(volume))
@@ -30,7 +39,13 @@ test "the sliders change the monitor from their callbacks" {
         assert slider_value(volume) == before.now
 
         let light = make_slider(item, SliderSpec {
-            name: "Brightness", symbol: "sun.max.fill", target: display.id.to_i64(), value: 8, min: 2, max: 16, action: brightness_action()
+            name:   "Brightness"
+            symbol: "sun.max.fill"
+            target: display.id.to_i64()
+            value:  8
+            min:    2
+            max:    16
+            action: brightness_action()
         }, receiver)
         remember(light, 16)
         on_brightness(receiver, brightness_action(), .Some(light))

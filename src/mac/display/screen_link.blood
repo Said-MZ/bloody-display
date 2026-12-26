@@ -34,7 +34,9 @@ pub layer VideoLink: bloody.core.ScreenLink needs { Kernel, Cocoa } {
 
     fn override_with(port: u64, data: bloody.core.ScreenData) fails { bloody.core.Refused } {
         let bytes       = data.bytes()
-        let .Some(copy) = Kernel.make_data(.None, bytes, bytes.len().to_i64()) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
+        let .Some(copy) = Kernel.make_data(.None, bytes, bytes.len().to_i64()) else {
+            fail bloody.core.Refused { code: LINK_NOT_FOUND }
+        }
         defer copy.release()
         set(port, OVERRIDE, .Some(copy.as_obj()))?
     }
@@ -42,7 +44,10 @@ pub layer VideoLink: bloody.core.ScreenLink needs { Kernel, Cocoa } {
     fn restore_factory(port: u64) fails { bloody.core.Refused } { set(port, FACTORY, .None)? }
 }
 
-priv fn set(port: u64, mode: u32, data: Option<Obj>) needs { Kernel, Cocoa } fails { bloody.core.Refused } {
+priv fn set(port: u64, mode: u32, data: Option<Obj>)
+    needs { Kernel, Cocoa }
+    fails { bloody.core.Refused }
+{
     let .Some(link) = open(port) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
     defer link.release()
     accept(Kernel.set_screen_data(link, mode, data))?
@@ -50,7 +55,9 @@ priv fn set(port: u64, mode: u32, data: Option<Obj>) needs { Kernel, Cocoa } fai
 
 priv fn open(port: u64) -> Option<Owned> needs { Kernel, Cocoa } {
     let iterator: u32 = 0
-    if Kernel.find_services(0, Kernel.matching(c"DCPAVServiceProxy"), mut iterator) != 0 { return .None }
+    if Kernel.find_services(0, Kernel.matching(c"DCPAVServiceProxy"), mut iterator) != 0 {
+        return .None
+    }
     defer { let _ = Kernel.close(iterator) }
     loop {
         let entry = Kernel.next(iterator)
@@ -63,7 +70,8 @@ priv fn open(port: u64) -> Option<Owned> needs { Kernel, Cocoa } {
     }
 }
 
-/// A display and its connection share the name `dispextN` in their registry paths. Built-in displays use `disp0`.
+/// A display and its connection share the name `dispextN` in their registry paths.
+/// Built-in displays use `disp0`.
 priv fn external_port(path: str) -> Option<u64> {
     let name = "dispext"
     try {

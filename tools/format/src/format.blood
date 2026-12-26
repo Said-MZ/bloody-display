@@ -1,15 +1,41 @@
-/// The rules of the formatter. It changes only spaces and blank lines, never the words or their lines.
+/// The rules of the formatter. It changes only spaces and line breaks, never the words.
 namespace format
 
-priv const STEP:    u64       = 4
+priv const STEP:  u64       = 4
 /// A line that starts with one of these can continue the line before.
-priv const LEADS:   [str; 13] = ["&&", "||", "??", "+", "|", "==", "!=", "is", "->", "needs", "fails", "requires", "ensures"]
+priv const LEADS: [str; 13] = [
+    "&&", "||", "??", "+", "|", "==", "!=", "is", "->", "needs", "fails", "requires", "ensures"
+]
 /// A line that ends with one of these continues on the next line.
 priv const TRAILS:  [str; 11] = ["=", "&&", "||", "??", "+", "-", "*", "/", "=>", "==", "!="]
-/// The last lines of a long `if` or `fn` start with one of these. The body then belongs to the first line.
+/// The last lines of a long `if` or `fn` start with one of these.
+/// The body then belongs to the first line.
 priv const HEADERS: [str; 7]  = ["&&", "||", "->", "needs", "fails", "requires", "ensures"]
 
 pub fn format(text: str) -> str {
+    let lines = placed_lines(text)
+    // A new line can still be too long, so repeat until no line breaks.
+    // Each round adds lines, so it ends.
+    while wrapped(lines) is .Some(shorter) { lines = placed_lines(shorter) }
+    align(mut lines)
+    let out = ""
+    for line in lines { out.push("${line.render()}\n") }
+    out
+}
+
+/// `None` when no line breaks.
+priv fn wrapped(lines: Vec<Placed>) -> Option<str> {
+    let out     = ""
+    let changed = false
+    for line in lines {
+        let parts = wrap(line)
+        if parts is .Some(_) { changed = true }
+        for part in parts ?? [line.render()] { out.push("$part\n") }
+    }
+    if changed { .Some(out) } else { .None }
+}
+
+priv fn placed_lines(text: str) -> Vec<Placed> {
     let lines: Vec<Placed> = []
     let open:  Vec<u64>    = []
     for line in without_extra_blanks(scan(text)) {
@@ -18,16 +44,55 @@ pub fn format(text: str) -> str {
         for word in line.words { follow(mut open, word, outer) }
         lines.push(Placed.new(line.clone(), indent))
     }
-    align(mut lines)
-    let out = ""
-    for line in lines { out.push("${line.render()}\n") }
-    out
+    lines
 }
 
-/// True when both texts have the same words on the same lines. Spaces and blank lines do not count.
-pub fn same_code(before: str, after: str) -> bool { code_of(before) == code_of(after) }
+/// True when `after` has the same code.
+/// It can have more line breaks, and a line break in the place of a comma.
+pub fn same_code(before: str, after: str) -> bool {
+    let old     = pieces_of(before)
+    let new     = pieces_of(after)
+    let at: u64 = 0
+    for piece in new {
+        if at < old.len() && old[at] == piece {
+            at += 1
+        } else if piece == "\n" {
+            if at < old.len() && old[at] == "," { at += 1 }
+        } else {
+            return false
+        }
+    }
+    at == old.len()
+}
 
-priv fn code_of(text: str) -> Vec<Vec<str>> { [[word.text.clone() for word in line.words] for line in scan(text) if !line.words.is_empty()] }
+/// Words, brackets, commas and line breaks. A break between two brackets then changes no piece.
+priv fn pieces_of(text: str) -> Vec<str> {
+    let pieces: Vec<str> = []
+    for line in scan(text) {
+        if line.words.is_empty() { continue }
+        for word in line.words {
+            let source    = Source { text: word.text.clone(), bytes: std.bytes.of_str(word.text) }
+            let from: u64 = 0
+            let at:   u64 = 0
+            while at < source.bytes.len() {
+                let end = if word.text[at..].starts_with("//") {
+                    source.bytes.len()
+                } else {
+                    source.piece_end(at)
+                }
+                if end == at + 1 && (is_bracket(source.bytes[at]) || source.bytes[at] == ',') {
+                    if from < at { pieces.push(word.text[from..at].clone()) }
+                    pieces.push(word.text[at..end].clone())
+                    from = end
+                }
+                at = end
+            }
+            if from < at { pieces.push(word.text[from..at].clone()) }
+        }
+        pieces.push("\n")
+    }
+    pieces
+}
 
 /// Keeps one blank line between two parts, and none at the start or the end of a block.
 priv fn without_extra_blanks(move all: Vec<Line>) -> Vec<Line> {
@@ -38,7 +103,9 @@ priv fn without_extra_blanks(move all: Vec<Line>) -> Vec<Line> {
             blank = true
             continue
         }
-        if blank && !out.is_empty() && !opens(out[out.len() - 1]) && closers(line) == 0 { out.push(Line { indent: 0, words: [] }) }
+        if blank && !out.is_empty() && !opens(out[out.len() - 1]) && closers(line) == 0 {
+            out.push(Line { indent: 0, words: [] })
+        }
         blank = false
         out.push(line)
     }
@@ -62,7 +129,8 @@ priv fn closers(line: Line) -> u64 {
     count
 }
 
-/// `open` has the indent of the line of each open bracket. `unfinished` is true when the line before needs this one.
+/// `open` has the indent of the line of each open bracket.
+/// `unfinished` is true when the line before needs this one.
 priv fn indent_of(line: Line, open: Vec<u64>, unfinished: bool) -> u64 {
     if line.words.is_empty() { return 0 }
     let closing = closers(line)
@@ -75,16 +143,30 @@ priv fn indent_of(line: Line, open: Vec<u64>, unfinished: bool) -> u64 {
 }
 
 /// The indent of a line in the innermost open bracket.
-priv fn inside(open: Vec<u64>) -> u64 { if open.is_empty() { 0 } else { open[open.len() - 1] + STEP } }
+priv fn inside(open: Vec<u64>) -> u64 {
+    if open.is_empty() { 0 } else { open[open.len() - 1] + STEP }
+}
 
-/// True when the code before ends with an operator. A bracket on the same line already gives the next line its indent.
+/// True when the code before ends with an operator.
+/// A bracket on the same line already gives the next line its indent.
 priv fn is_unfinished(lines: Vec<Placed>) -> bool {
     let index = lines.len()
     while index > 0 && is_comment(lines[index - 1]) { index -= 1 }
     if index == 0 || lines[index - 1].line.words.is_empty() { return false }
     let line = lines[index - 1].line
     let last = line.words[code_len(line) - 1]
-    last.depth <= 0 && is_one_of(last.text, TRAILS)
+    !has_open_bracket(line) && is_one_of(last.text, TRAILS)
+}
+
+/// The closing brackets at the start of a line belong to earlier lines.
+priv fn has_open_bracket(line: Line) -> bool {
+    let open: u64 = 0
+    for word in line.words {
+        for byte in std.bytes.of_str(word.brackets) {
+            open = if is_open(byte) { open + 1 } else { open.saturating_sub(1) }
+        }
+    }
+    open > 0
 }
 
 priv fn ends_header(line: Line) -> bool {
@@ -94,5 +176,7 @@ priv fn ends_header(line: Line) -> bool {
 }
 
 priv fn follow(mut open: Vec<u64>, word: Word, indent: u64) {
-    for byte in std.bytes.of_str(word.brackets) { if is_open(byte) { open.push(indent) } else { let _ = open.pop() ?? 0 } }
+    for byte in std.bytes.of_str(word.brackets) {
+        if is_open(byte) { open.push(indent) } else { let _ = open.pop() ?? 0 }
+    }
 }

@@ -1,7 +1,8 @@
 /// Puts equal places of neighbor lines in one column. The model is the preset `most` of scalafmt.
 namespace format
 
-/// A line that needs more spaces than this starts a new group. One long line must not push the others away.
+/// A line that needs more spaces than this starts a new group.
+/// One long line must not push the others away.
 priv const MAX_SPACES: u64 = 30
 
 /// A line with the number of spaces before each word.
@@ -15,7 +16,9 @@ pub fn Placed.new(move line: Line, indent: u64) -> Placed {
 /// The column where a word starts.
 priv fn Placed.column(placed: Placed, word: u64) -> u64 {
     let column = placed.indent + placed.gaps[word]
-    for index in 0..word { column += placed.gaps[index] + std.text.char_count(placed.line.words[index].text) }
+    for index in 0..word {
+        column += placed.gaps[index] + std.text.char_count(placed.line.words[index].text)
+    }
     column
 }
 
@@ -29,7 +32,8 @@ pub fn Placed.render(placed: Placed) -> str {
     out
 }
 
-/// Aligns the lines between two blank lines. A line that is only a comment does not end a group, as in RuboCop.
+/// Aligns the lines between two blank lines.
+/// A line that is only a comment does not end a group, as in RuboCop.
 pub fn align(mut lines: Vec<Placed>) {
     let block: Vec<u64> = []
     for index in 0..lines.len() {
@@ -43,18 +47,26 @@ pub fn align(mut lines: Vec<Placed>) {
     align_block(mut lines, block)
 }
 
-priv fn is_comment(placed: Placed) -> bool { placed.line.words.len() == 1 && placed.line.words[0].text.starts_with("//") }
-
-priv fn are_neighbors(lines: Vec<Placed>, above: u64, below: u64) -> bool {
-    !lines[below].line.words.is_empty() && lines[above].indent == lines[below].indent && !has_line_break(lines[above]) && !has_line_break(lines[below])
+priv fn is_comment(placed: Placed) -> bool {
+    placed.line.words.len() == 1 && placed.line.words[0].text.starts_with("//")
 }
 
-priv fn has_line_break(placed: Placed) -> bool { placed.line.words.any({ word => word.text.contains("\n") }) }
+priv fn are_neighbors(lines: Vec<Placed>, above: u64, below: u64) -> bool {
+    !lines[below].line.words.is_empty()
+        && lines[above].indent == lines[below].indent
+        && !has_line_break(lines[above])
+        && !has_line_break(lines[below])
+}
+
+priv fn has_line_break(placed: Placed) -> bool {
+    placed.line.words.any({ word => word.text.contains("\n") })
+}
 
 priv fn align_block(mut lines: Vec<Placed>, block: Vec<u64>) {
     if block.len() < 2 { return }
     let rows             = [row_of(lines[index].line) for index in block]
-    // True when a line does not align with the line above. It then stays apart for the rest of the line.
+    // True when a line does not align with the line above.
+    // It then stays apart for the rest of the line.
     let apart: Vec<bool> = Vec.filled<bool>(block.len(), false)
     let most:  u64       = 0
     for row in rows { most = std.num.max(most, row.stops.len()) }
@@ -62,10 +74,17 @@ priv fn align_block(mut lines: Vec<Placed>, block: Vec<u64>) {
     for stop in 0..most {
         let from: u64 = 0
         for next in 1..rows.len() + 1 {
-            if next < rows.len() && !apart[next] && have_same_stops(rows[next - 1], rows[next], stop) { continue }
+            if next < rows.len()
+                && !apart[next]
+                && have_same_stops(rows[next - 1], rows[next], stop)
+            {
+                continue
+            }
             if rows[from].stops.len() > stop {
                 let edge: Edge = if rows[from].stops[stop].place == .Assign { .End } else { .Start }
-                let words      = [(row, word) for row in from..next if rows[row].stops[stop].word is .Some(word)]
+                let words      = [
+                    (row, word) for row in from..next if rows[row].stops[stop].word is .Some(word)
+                ]
                 align_words(mut lines, block, words, edge, mut apart)
             }
             from = next
@@ -90,8 +109,12 @@ priv fn align_comments(mut lines: Vec<Placed>, block: Vec<u64>) {
 
 /// True when both lines have the same places up to `stop`.
 priv fn have_same_stops(above: Row, below: Row, stop: u64) -> bool {
-    if above.shape != below.shape || above.stops.len() <= stop || below.stops.len() <= stop { return false }
-    for index in 0..stop + 1 { if above.stops[index].place != below.stops[index].place { return false } }
+    if above.shape != below.shape || above.stops.len() <= stop || below.stops.len() <= stop {
+        return false
+    }
+    for index in 0..stop + 1 {
+        if above.stops[index].place != below.stops[index].place { return false }
+    }
     true
 }
 
@@ -103,7 +126,13 @@ priv enum Edge {
 }
 
 /// Each pair is a row of the block and a word in it.
-priv fn align_words(mut lines: Vec<Placed>, block: Vec<u64>, words: Vec<(u64, u64)>, edge: Edge, mut apart: Vec<bool>) {
+priv fn align_words(
+    mut lines: Vec<Placed>
+    block:     Vec<u64>
+    words:     Vec<(u64, u64)>
+    edge:      Edge
+    mut apart: Vec<bool>
+) {
     let from: u64 = 0
     while from < words.len() {
         let low:  u64 = std.u64.MAX
@@ -112,7 +141,11 @@ priv fn align_words(mut lines: Vec<Placed>, block: Vec<u64>, words: Vec<(u64, u6
         while end < words.len() {
             let column              = edge_of(lines[block[words[end].0]], words[end].1, edge)
             let (new_low, new_high) = (std.num.min(low, column), std.num.max(high, column))
-            if new_high - new_low > MAX_SPACES { break }
+            if new_high - new_low > MAX_SPACES
+                || !have_room(lines, block, words[from..end + 1], edge, new_high)
+            {
+                break
+            }
             low  = new_low
             high = new_high
             end += 1
@@ -126,6 +159,25 @@ priv fn align_words(mut lines: Vec<Placed>, block: Vec<u64>, words: Vec<(u64, u6
     }
 }
 
+/// False when the move to `column` makes a line too long.
+priv fn have_room(
+    lines:  Vec<Placed>
+    block:  Vec<u64>
+    words:  [(u64, u64)]
+    edge:   Edge
+    column: u64
+) -> bool {
+    !words.any({ pair =>
+        let placed = lines[block[pair.0]]
+        let spaces = column - edge_of(placed, pair.1, edge)
+        spaces > 0 && std.text.char_count(placed.render()) + spaces > MAX_WIDTH
+    })
+}
+
 priv fn edge_of(placed: Placed, word: u64, edge: Edge) -> u64 {
-    placed.column(word) + if edge == .End { std.text.char_count(placed.line.words[word].text) } else { 0 }
+    placed.column(word) + if edge == .End {
+        std.text.char_count(placed.line.words[word].text)
+    } else {
+        0
+    }
 }

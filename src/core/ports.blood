@@ -39,14 +39,16 @@ pub service ColorTables {
 }
 
 pub service SettingsFile {
-    /// `None` when a file exists but the app can neither read it nor move it. A save would destroy it.
+    /// `None` when a file exists but the app can neither read it nor move it.
+    /// A save would destroy it.
     fn load()                -> Option<Vec<Saved>>;
     /// False when the file could not be written.
     fn save(all: Vec<Saved>) -> bool;
 }
 
 pub service Dialog {
-    /// Waits for an answer. No answer in 15 seconds is `false`, because the picture can be unreadable.
+    /// Waits for an answer.
+    /// No answer in 15 seconds is `false`, because the picture can be unreadable.
     fn keep(question: str) -> bool;
     /// Does not wait for the user.
     fn tell(message: str);

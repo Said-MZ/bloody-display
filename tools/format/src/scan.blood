@@ -6,7 +6,8 @@ pub struct Word {
     pub text:     str
     /// The brackets of the word in their order, without the ones in strings and comments.
     pub brackets: str
-    /// The number of brackets that the line opened before this word. It is negative after a closing one.
+    /// The number of brackets that the line opened before this word.
+    /// It is negative after a closing one.
     pub depth:    i64
 }
 
@@ -18,7 +19,7 @@ pub struct Line {
 }
 
 /// The text, and its bytes for fast access.
-priv struct Source { text: str, bytes: Vec<u8> }
+pub struct Source { text: str, bytes: Vec<u8> }
 
 /// A string with more than one line stays in one `Line`, so that nothing can change its text.
 pub fn scan(text: str) -> Vec<Line> {
@@ -57,14 +58,16 @@ priv fn Source.word(source: Source, mut at: u64, depth: i64) -> Word {
 }
 
 /// The end of the string, the character or the single byte at `at`.
-priv fn Source.piece_end(source: Source, at: u64) -> u64 {
-    if std.text.matches_at(source.text, at, "\"\"\"")        { return source.string_end(at + 3, "\"\"\"") }
-    if source.bytes[at] == '"'                               { return source.string_end(at + 1, "\"")     }
-    if source.bytes[at] == '\''                              { return source.quote_end(at + 1, '\'')      }
+pub fn Source.piece_end(source: Source, at: u64) -> u64 {
+    if std.text.matches_at(source.text, at, "\"\"\"") { return source.string_end(at + 3, "\"\"\"") }
+    if source.bytes[at] == '"'                        { return source.string_end(at + 1, "\"")     }
+    if source.bytes[at] == '\''                       { return source.quote_end(at + 1, '\'')      }
     // The letters `b`, `c` and `r` start a special string, but not at the end of a longer name.
-    if at               > 0 && is_name(source.bytes[at - 1]) { return at + 1                              }
-    if std.text.matches_at(source.text, at, "b\"") || std.text.matches_at(source.text, at, "c\"") { return source.quote_end(at + 2, '"') }
-    if source.bytes[at] == 'r' && source.raw_string_end(at) is .Some(end)                         { return end                           }
+    if at               > 0 && is_name(source.bytes[at - 1]) { return at + 1 }
+    if std.text.matches_at(source.text, at, "b\"") || std.text.matches_at(source.text, at, "c\"") {
+        return source.quote_end(at + 2, '"')
+    }
+    if source.bytes[at] == 'r' && source.raw_string_end(at) is .Some(end) { return end }
     at + 1
 }
 
@@ -76,7 +79,7 @@ priv fn Source.string_end(source: Source, start: u64, quote: str) -> u64 {
         // `$$` is a dollar sign, so the brace after it starts no code.
         let is_escape = source.bytes[at] == '\\' || std.text.matches_at(source.text, at, "$$$$")
         let is_code   = !is_escape && std.text.matches_at(source.text, at, "$${")
-        at            = if is_code { source.code_end(at + 2) } else if is_escape { at + 2 } else { at + 1 }
+        at = if is_code { source.code_end(at + 2) } else if is_escape { at + 2 } else { at + 1 }
     }
     source.bytes.len()
 }

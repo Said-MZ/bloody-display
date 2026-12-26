@@ -3,12 +3,16 @@ namespace bloody.app
 
 pub bundle Mac = {
     bloody.mac.Quartz, bloody.mac.Kernel, bloody.mac.Cocoa, bloody.mac.Callbacks, bloody.mac.Audio,
-    bloody.mac.QuartzScreens, bloody.mac.VideoLink, bloody.mac.QuartzTables, bloody.mac.MonitorSpeaker, bloody.mac.SystemDialogs
+    bloody.mac.QuartzScreens, bloody.mac.VideoLink, bloody.mac.QuartzTables,
+    bloody.mac.MonitorSpeaker, bloody.mac.SystemDialogs
 }
 
 pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let home = std.sys.Env.var("HOME") ?? "."
-    provide { Mac, std.Unsafe, bloody.mac.JsonSettings(std.path.join(home, "Library/Application Support/Bloody Display")) } {
+    provide {
+        Mac, std.Unsafe,
+        bloody.mac.JsonSettings(std.path.join(home, "Library/Application Support/Bloody Display"))
+    } {
         let events = EventLoop.start()
         events.run()
     }

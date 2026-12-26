@@ -5,7 +5,9 @@ namespace bloody.core
 @derive(Copy, Eq, Show)
 pub struct Monitor { pub vendor: u32, pub model: u32, pub serial: u32 }
 
-pub fn Monitor.key(monitor: Monitor) -> str { "${monitor.vendor}-${monitor.model}-${monitor.serial}" }
+pub fn Monitor.key(monitor: Monitor) -> str {
+    "${monitor.vendor}-${monitor.model}-${monitor.serial}"
+}
 
 @derive(Copy, Eq, Show)
 pub struct Mode {
@@ -17,7 +19,10 @@ pub struct Mode {
 }
 
 pub fn Mode.same_size(mode: Mode, other: Mode) -> bool {
-    mode.width == other.width && mode.height == other.height && mode.pixel_width == other.pixel_width && mode.pixel_height == other.pixel_height
+    mode.width == other.width
+        && mode.height       == other.height
+        && mode.pixel_width  == other.pixel_width
+        && mode.pixel_height == other.pixel_height
 }
 
 pub fn Mode.size_label(mode: Mode) -> str {
@@ -44,7 +49,11 @@ pub fn Display.sizes(display: Display) -> Vec<Mode> {
         match sizes.find_index({ seen => seen.same_size(mode) }) {
             .None        => sizes.push(mode)
             .Some(index) => {
-                if sizes[index].hz != current_hz && (mode.hz == current_hz || mode.hz > sizes[index].hz) { sizes[index] = mode }
+                if sizes[index].hz != current_hz
+                    && (mode.hz == current_hz || mode.hz > sizes[index].hz)
+                {
+                    sizes[index] = mode
+                }
             }
         }
     }

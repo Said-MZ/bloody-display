@@ -1,12 +1,33 @@
 /// The rules for spaces and blank lines, and random text.
 namespace format
 
-priv const PIECES: [str; 24] = [
-    "let", "a:", "long_name:", "=", "+=", "=>", "->", "fn", "if", "else", "assert", "==", "{", "}", "(", ")", ".x", "f(a, b)"
+priv const PIECES: [str; 30] = [
+    "let", "a:", "long_name:", "=", "+=", "=>", "->", "fn", "if", "else", "assert", "==", "{", "}",
+    "(", ")", ".x", "f(a, b)"
+    ",", "&&", "needs", "match", "a_name_with_more_than_thirty_letters", "Map<a, b>"
     "\"a  { b\"", "'{'", "\"\"\"m\n  n\"\"\"", "// note  {\n", "\n", "\n\n\n"
 ]
 
-priv fn without_spaces(text: str) -> str { std.text.join(std.text.split_whitespace(text), "") }
+/// Parts with equal brackets, as in real code.
+priv const CODE: [str; 20] = [
+    "f(a >> 1, b),", "a >> 1",
+    "a_name_with_more_than_thirty_letters", "f(a, b)", "a.b({ x => y(x, 1) })", "[a, b, \"c, d\"]"
+    "let a: Map<a, b> =", "A { a: 1, bc: f(2), d }", "if a { b } else { c }", "{ e: 1, ..f }", ".x"
+    "match a { .B(c) => 1, .D => { 2 } }", "&& b", "|| c == 1", "== d",
+    "fn f(a: u8, mut b: u8) -> u8"
+    "needs { A, B }", "{\n a: 1, b: 2\n}", "// note  {\n", "\n"
+]
+
+priv fn random_text(mut tape: std.Tape, pieces: [str]) -> str {
+    let text = ""
+    for _ in 0..1 + tape.pick(60) { text.push("${pieces[tape.pick(pieces.len())]} ") }
+    text
+}
+
+/// A comma between fields can become a line break.
+priv fn without_commas(text: str) -> str {
+    std.text.join(std.text.split_whitespace(std.text.replace(text, ",", " ")), "")
+}
 
 test "indent follows the brackets" {
     assert format("f(\n1,\n      g {\n2\n}\n)") == "f(\n    1,\n    g {\n        2\n    }\n)\n"
@@ -26,24 +47,36 @@ test "tabs and spaces at the end go away" {
     assert format("a {\n\tb  \n}") == "a {\n    b\n}\n"
 }
 
-test "the check finds a changed word and a moved word" {
+test "the check finds a changed word, a lost line break and a lost comma" {
     assert same_code("a  b\n\nc", "a b\nc\n")
     assert !same_code("a b", "a c")
-    assert !same_code("a b", "a\nb")
+    assert same_code("a, b", "a\nb") && !same_code("a, b", "a b")
+    assert !same_code("a\nb", "a b") && !same_code("a b", "a")
 }
 
-test "random text keeps its words, and a second run changes nothing" (seed: u64, mut tape: std.Tape) {
-    let text = ""
-    for _ in 0..tape.pick(60) { text.push("${PIECES[tape.pick(PIECES.len())]}${std.text.repeat(" ", 1 + tape.pick(3))}") }
+test "random code keeps its words, and a second run changes nothing" (
+    seed:     u64
+    mut tape: std.Tape
+) {
+    let text = random_text(mut tape, CODE)
     let once = format(text)
     assert same_code(text, once)
-    assert without_spaces(text) == without_spaces(once)
+    assert without_commas(text) == without_commas(once)
     assert format(once)         == once
+}
+
+test "text that is no code ends without a loop" (seed: u64, mut tape: std.Tape) {
+    assert format(random_text(mut tape, PIECES)) != ""
 }
 
 test "a closure with parameters gives one step" {
     assert format("f() { mut t =>\nlet a = t\n}\n") == "f() { mut t =>\n    let a = t\n}\n"
     assert format("let x = f(a &&\nb)\n")           == "let x = f(a &&\n    b)\n"
+}
+
+test "a closure after closing brackets gives one step" {
+    let text = "a({ b =>\n    c\n}).d(0, { e =>\n    g\n})\n"
+    assert format(text) == text
 }
 
 test "a comment after an operator does not end the statement" {

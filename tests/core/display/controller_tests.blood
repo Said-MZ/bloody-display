@@ -63,7 +63,14 @@ test "automatic screen data stops after two failed attempts" {
     provide { Mac } {
         Lab.change({ mut world =>
             world.ignores_override = true
-            world.file             = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
+            world.file             = [
+                Saved {
+                    monitor:     LG.key()
+                    brightness:  16
+                    screen_data: good_data(9).to_hex()
+                    automatic:   true
+                }
+            ]
         })
         let controller = started()
         for _ in 0..5 { controller.refresh(0) }
@@ -81,8 +88,18 @@ test "each lost display gets its factory data back" {
             world.second           = .Some(other)
             world.ignores_override = true
             world.file             = [
-                Saved { monitor: LG.key(),    brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }
-                Saved { monitor: other.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }
+                Saved {
+                    monitor:     LG.key()
+                    brightness:  16
+                    screen_data: good_data(9).to_hex()
+                    automatic:   true
+                }
+                Saved {
+                    monitor:     other.key()
+                    brightness:  16
+                    screen_data: good_data(9).to_hex()
+                    automatic:   true
+                }
             ]
         })
         let controller = started()
@@ -96,7 +113,14 @@ test "a second attempt starts the check time again" {
     provide { Mac } {
         Lab.change({ mut world =>
             world.ignores_override = true
-            world.file             = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
+            world.file             = [
+                Saved {
+                    monitor:     LG.key()
+                    brightness:  16
+                    screen_data: good_data(9).to_hex()
+                    automatic:   true
+                }
+            ]
         })
         let controller = started()
         controller.refresh(9_000)
@@ -114,7 +138,14 @@ test "an equal monitor that works does not reset the attempt limit" {
             world.second           = .Some(LG)
             world.second_works     = true
             world.ignores_override = true
-            world.file             = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
+            world.file             = [
+                Saved {
+                    monitor:     LG.key()
+                    brightness:  16
+                    screen_data: good_data(9).to_hex()
+                    automatic:   true
+                }
+            ]
         })
         let controller = started()
         for _ in 0..8 { controller.refresh(0) }
@@ -124,7 +155,16 @@ test "an equal monitor that works does not reset the attempt limit" {
 
 test "a wake gives the display more time to come back" {
     provide { Mac } {
-        Lab.change({ mut world => world.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }] })
+        Lab.change({ mut world =>
+            world.file = [
+                Saved {
+                    monitor:     LG.key()
+                    brightness:  16
+                    screen_data: good_data(9).to_hex()
+                    automatic:   true
+                }
+            ]
+        })
         let controller = started()
         Lab.change({ mut world => world.connected = false })
         controller.wake(60_000)
@@ -156,7 +196,11 @@ test "macOS ends the trial when the display is gone" {
 
 test "a stored brightness of zero does not stop the app" {
     provide { Mac } {
-        Lab.change({ mut world => world.file = [Saved { monitor: LG.key(), brightness: 0, screen_data: "", automatic: false }] })
+        Lab.change({ mut world =>
+            world.file = [
+                Saved { monitor: LG.key(), brightness: 0, screen_data: "", automatic: false }
+            ]
+        })
         let controller = started()
         controller.step_brightness(2, -1)
         assert controller.saved(LG).brightness == DIMMEST
@@ -165,7 +209,16 @@ test "a stored brightness of zero does not stop the app" {
 
 test "automatic screen data stops when the display does not come back" {
     provide { Mac } {
-        Lab.change({ mut world => world.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }] })
+        Lab.change({ mut world =>
+            world.file = [
+                Saved {
+                    monitor:     LG.key()
+                    brightness:  16
+                    screen_data: good_data(9).to_hex()
+                    automatic:   true
+                }
+            ]
+        })
         let controller = started()
         assert controller.next_check_ms() == .Some(10_000)
         Lab.change({ mut world => world.connected = false })

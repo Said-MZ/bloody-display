@@ -1,6 +1,7 @@
 /// Reads displays and changes their modes.
 ///
-/// The public Quartz functions hide most HiDPI modes, and cannot return to one. So the mode functions are private.
+/// The public Quartz functions hide most HiDPI modes, and cannot return to one.
+/// So the mode functions are private.
 namespace bloody.mac
 
 priv const MAX_DISPLAYS:      u32 = 16
@@ -24,9 +25,13 @@ pub layer QuartzScreens: bloody.core.Screens needs { Quartz, Cocoa } {
         with_pool() { [display(ids[index.to_u64()]) for index in 0..count] }
     }
 
-    fn set_mode(id: u32, mode: bloody.core.Mode, persistence: bloody.core.Persistence) fails { bloody.core.Refused } {
-        let modes               = modes_of(id)
-        let .Some(index)        = modes.find_index({ numbered => numbered.mode == mode }) else { fail bloody.core.Refused { code: MODE_NOT_FOUND } }
+    fn set_mode(id: u32, mode: bloody.core.Mode, persistence: bloody.core.Persistence)
+        fails { bloody.core.Refused }
+    {
+        let modes        = modes_of(id)
+        let .Some(index) = modes.find_index({ numbered => numbered.mode == mode }) else {
+            fail bloody.core.Refused { code: MODE_NOT_FOUND }
+        }
         let config: Option<Obj> = .None
         accept(Quartz.begin(mut config))?
         let result = Quartz.configure_mode(config, id, modes[index].number)
@@ -34,7 +39,10 @@ pub layer QuartzScreens: bloody.core.Screens needs { Quartz, Cocoa } {
             let _ = Quartz.cancel(config)
             fail bloody.core.Refused { code: result }
         }
-        accept(Quartz.complete(config, match persistence { .Trial => FOR_APP_ONLY, .Permanent => PERMANENTLY }))?
+        accept(Quartz.complete(
+            config,
+            match persistence { .Trial => FOR_APP_ONLY, .Permanent => PERMANENTLY }
+        ))?
     }
 
     fn end_trial() { Quartz.restore_permanent() }
@@ -49,10 +57,16 @@ priv fn display(id: u32) -> bloody.core.Display needs { Quartz, Cocoa } {
     let modes       = modes_of(id)
     let number: i32 = -1
     let _           = Quartz.mode_number(id, mut number)
-    let current     = modes.find_index({ numbered => numbered.number == number }).map({ move index => modes[index].mode })
+    let current = modes.find_index({ numbered => numbered.number == number }).map({ move index =>
+        modes[index].mode
+    })
     bloody.core.Display {
         id
-        monitor:  bloody.core.Monitor { vendor: Quartz.vendor(id), model: Quartz.model(id), serial: Quartz.serial(id) }
+        monitor: bloody.core.Monitor {
+            vendor: Quartz.vendor(id)
+            model:  Quartz.model(id)
+            serial: Quartz.serial(id)
+        }
         name:     name_of(id)
         built_in: Quartz.is_built_in(id) != 0
         current
@@ -72,15 +86,20 @@ priv fn modes_of(id: u32) -> Vec<NumberedMode> needs { Quartz } {
     modes
 }
 
-/// `None` for a mode that macOS does not mark as valid and safe. `docs/private-api.md` has the memory layout.
+/// `None` for a mode that macOS does not mark as valid and safe.
+/// `docs/private-api.md` has the memory layout.
 priv fn decode_mode(raw: [u8]) -> Option<NumberedMode> {
-    if raw.len() < DESCRIPTION_BYTES || (std.bytes.load_u32_le(raw, 0xC0) & USABLE) != USABLE { return .None }
+    if raw.len() < DESCRIPTION_BYTES || (std.bytes.load_u32_le(raw, 0xC0) & USABLE) != USABLE {
+        return .None
+    }
     .Some(NumberedMode {
         number: std.bytes.load_u32_le(raw, 0).to_i32()
         mode:   bloody.core.Mode {
-            width:       std.bytes.load_u32_le(raw, 0x08), height: std.bytes.load_u32_le(raw, 0x0C)
-            pixel_width: std.bytes.load_u32_le(raw, 0xC8), pixel_height: std.bytes.load_u32_le(raw, 0xCC)
-            hz:          std.bytes.load_u16_le(raw, 0xBE).to_u32()
+            width:        std.bytes.load_u32_le(raw, 0x08)
+            height:       std.bytes.load_u32_le(raw, 0x0C)
+            pixel_width:  std.bytes.load_u32_le(raw, 0xC8)
+            pixel_height: std.bytes.load_u32_le(raw, 0xCC)
+            hz:           std.bytes.load_u16_le(raw, 0xBE).to_u32()
         }
     })
 }

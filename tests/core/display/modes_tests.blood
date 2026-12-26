@@ -2,7 +2,14 @@
 namespace bloody.core
 
 test "the menu offers each size once and keeps the refresh rate" {
-    let display = Display { id: 2, monitor: LG, name: "LG", built_in: false, current: .Some(SLOW), modes: [SMALL, WIDE, SLOW, SLOW] }
+    let display = Display {
+        id:       2
+        monitor:  LG
+        name:     "LG"
+        built_in: false
+        current:  .Some(SLOW)
+        modes:    [SMALL, WIDE, SLOW, SLOW]
+    }
     assert display.sizes() == [SLOW, SMALL]
     assert display.rates() == [WIDE, SLOW]
     assert WIDE.size_label() == "2560 x 1080 HiDPI" && WIDE.rate_label() == "100 Hz"

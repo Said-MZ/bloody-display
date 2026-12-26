@@ -1,4 +1,5 @@
-/// The volume of a monitor that plays the sound. The monitor keeps the value, so the app saves nothing.
+/// The volume of a monitor that plays the sound.
+/// The monitor keeps the value, so the app saves nothing.
 namespace bloody.core
 
 /// The volume keys use the same 16 steps as macOS.
@@ -27,7 +28,15 @@ pub struct Volume {
 }
 
 pub fn Volume.new() -> Volume {
-    Volume { port: .None, reading: .None, muted_from: .None, last_port: .None, attempts: 0, retry_at: 0, known_at: 0 }
+    Volume {
+        port:       .None
+        reading:    .None
+        muted_from: .None
+        last_port:  .None
+        attempts:   0
+        retry_at:   0
+        known_at:   0
+    }
 }
 
 /// Call it at start, on wake, and when the screens or the output change.
@@ -55,7 +64,9 @@ pub fn Volume.tick(mut volume: Volume, now_ms: u64) -> bool needs { Speaker } {
     true
 }
 
-pub fn Volume.next_check_ms(volume: Volume) -> Option<u64> { if volume.attempts > 0 { .Some(volume.retry_at) } else { .None } }
+pub fn Volume.next_check_ms(volume: Volume) -> Option<u64> {
+    if volume.attempts > 0 { .Some(volume.retry_at) } else { .None }
+}
 
 pub fn Volume.set(mut volume: Volume, value: u32, now_ms: u64) needs { Speaker, Dialog } {
     let .Some(reading) = volume.reading else { return }
@@ -69,7 +80,11 @@ pub fn Volume.step(mut volume: Volume, by: i32, now_ms: u64) needs { Speaker, Di
     let .Some(reading) = volume.reading else { return }
     let start          = volume.muted_from ?? reading.now
     let steps          = std.num.min(reading.max, STEPS)
-    let step           = std.num.clamp(((start * steps + reading.max / 2) / reading.max).to_i32() + by, 0, steps.to_i32()).to_u32()
+    let step           = std.num.clamp(
+        ((start * steps + reading.max / 2) / reading.max).to_i32() + by,
+        0,
+        steps.to_i32()
+    ).to_u32()
     volume.write((step * reading.max + steps / 2) / steps, now_ms)
 }
 

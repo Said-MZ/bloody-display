@@ -9,7 +9,9 @@ test "volume packets match the ones that a monitor accepted" {
     answer[9] = 0x29
     assert volume_answer(answer) is .None
     // From an adapter that blocks the commands.
-    assert volume_answer([0x00, 0x00, 0x00, 0x00, 0xA4, 0x68, 0x00, 0xF0, 0x00, 0x00, 0x1E, 0x0D]) is .None
+    assert volume_answer([
+        0x00, 0x00, 0x00, 0x00, 0xA4, 0x68, 0x00, 0xF0, 0x00, 0x00, 0x1E, 0x0D
+    ]) is .None
 }
 
 test "one wrong byte in an answer is always refused" (seed: u64, mut tape: std.Tape) {
@@ -36,7 +38,10 @@ test "an answer never gives a volume above the maximum" (seed: u64, mut tape: st
     let max = tape.pick(0x1_0000)
     let now = tape.pick(0x1_0000)
     match volume_answer(answer_with(now, max)) {
-        .Some(reading) => assert reading.now.to_u64() == now && reading.max.to_u64() == max && now <= max && max > 0
-        .None          => assert now > max || max == 0
+        .Some(reading) => assert reading.now.to_u64() == now
+            && reading.max.to_u64() == max
+            && now                  <= max
+            && max                  > 0
+        .None => assert now > max || max == 0
     }
 }

@@ -35,7 +35,11 @@ pub struct AppState { pub has_keys: bool, pub at_login: bool }
 /// An empty title draws a separator.
 priv fn separator() -> Line { Line { title: "" } }
 
-priv fn menu_lines(controller: bloody.core.Controller, volume: bloody.core.Volume, state: AppState) -> Vec<Line> {
+priv fn menu_lines(
+    controller: bloody.core.Controller
+    volume:     bloody.core.Volume
+    state:      AppState
+) -> Vec<Line> {
     let lines: Vec<Line> = []
     for display in controller.displays {
         lines.push(Line { title: display.name.clone() })
@@ -48,22 +52,51 @@ priv fn menu_lines(controller: bloody.core.Controller, volume: bloody.core.Volum
     if volume.port is .Some(_) {
         match volume.reading {
             .Some(reading) => {
-                lines.push(Line { title: "Volume", slider: .Some(Slider { target: .Volume(volume.port ?? 0), now: reading.now, min: 0, max: reading.max }) })
-                lines.push(Line { title: "Mute", checked: volume.muted_from is .Some(_), command: .Some(.ToggleMute) })
+                lines.push(Line {
+                    title:  "Volume"
+                    slider: .Some(Slider {
+                        target: .Volume(volume.port ?? 0)
+                        now:    reading.now
+                        min:    0
+                        max:    reading.max
+                    })
+                })
+                lines.push(Line {
+                    title:   "Mute"
+                    checked: volume.muted_from is .Some(_)
+                    command: .Some(.ToggleMute)
+                })
             }
             .None => lines.push(Line { title: "Volume: the monitor does not answer" })
         }
         lines.push(separator())
     }
-    if !state.has_keys { lines.push(Line { title: "Allow the brightness and volume keys…", command: .Some(.AllowKeys) }) }
-    lines.push(Line { title: "Open at login", checked: state.at_login, command: .Some(.OpenAtLogin(!state.at_login)) })
+    if !state.has_keys {
+        lines.push(Line {
+            title:   "Allow the brightness and volume keys…"
+            command: .Some(.AllowKeys)
+        })
+    }
+    lines.push(Line {
+        title:   "Open at login"
+        checked: state.at_login
+        command: .Some(.OpenAtLogin(!state.at_login))
+    })
     lines.push(Line { title: "Quit Bloody Display", command: .Some(.Quit) })
     lines
 }
 
 priv fn brightness_line(controller: bloody.core.Controller, display: bloody.core.Display) -> Line {
     let now = controller.saved(display.monitor).brightness
-    Line { title: "Brightness", slider: .Some(Slider { target: .Brightness(display.id), now, min: bloody.core.DIMMEST, max: bloody.core.FULL }) }
+    Line {
+        title:  "Brightness"
+        slider: .Some(Slider {
+            target: .Brightness(display.id)
+            now
+            min: bloody.core.DIMMEST
+            max: bloody.core.FULL
+        })
+    }
 }
 
 priv fn size_lines(display: bloody.core.Display) -> Vec<Line> {
@@ -85,9 +118,18 @@ priv fn rate_lines(display: bloody.core.Display) -> Vec<Line> {
 priv fn shape_line(controller: bloody.core.Controller, display: bloody.core.Display) -> Line {
     let saved               = controller.saved(display.monitor)
     let children: Vec<Line> = [
-        Line { title: "Always keep the current shape", checked: saved.automatic, command: .Some(.SaveShape(display.id)) }
+        Line {
+            title:   "Always keep the current shape"
+            checked: saved.automatic
+            command: .Some(.SaveShape(display.id))
+        }
         Line { title: "Use a shape from a file…", command: .Some(.ImportShape(display.id)) }
     ]
-    if saved.screen_data != "" { children.push(Line { title: "Forget the saved shape", command: .Some(.ForgetShape(display.id)) }) }
+    if saved.screen_data != "" {
+        children.push(Line {
+            title:   "Forget the saved shape"
+            command: .Some(.ForgetShape(display.id))
+        })
+    }
     Line { title: "Screen shape", children }
 }

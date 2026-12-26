@@ -29,7 +29,7 @@ test "a trial mode takes effect and the old mode comes back" {
         let display       = external()?
         let .Some(before) = display.current else { return assert false }
         let rates         = display.rates()
-        let .Some(index)  = rates.find_index({ mode => mode != before }) else { return assert false }
+        let .Some(index) = rates.find_index({ mode => mode != before }) else { return assert false }
         bloody.core.Screens.set_mode(display.id, rates[index], .Trial)?
         let during = external()?.current
         bloody.core.Screens.set_mode(display.id, before, .Trial)?

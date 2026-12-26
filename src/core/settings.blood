@@ -29,7 +29,12 @@ pub fn Settings.load() -> Settings needs { SettingsFile, Dialog } {
 
 pub fn Settings.get(settings: Settings, monitor: Monitor) -> Saved {
     let key = monitor.key()
-    settings.saved.find({ one => one.monitor == key }) ?? Saved { monitor: key, brightness: FULL, screen_data: "", automatic: false }
+    settings.saved.find({ one => one.monitor == key }) ?? Saved {
+        monitor:     key
+        brightness:  FULL
+        screen_data: ""
+        automatic:   false
+    }
 }
 
 pub fn Settings.put(mut settings: Settings, move one: Saved) needs { SettingsFile, Dialog } {
@@ -37,7 +42,9 @@ pub fn Settings.put(mut settings: Settings, move one: Saved) needs { SettingsFil
         .Some(index) => { settings.saved[index] = one }
         .None        => settings.saved.push(one)
     }
-    if !settings.can_save || SettingsFile.save(settings.saved) || settings.told_save_failed { return }
+    if !settings.can_save || SettingsFile.save(settings.saved) || settings.told_save_failed {
+        return
+    }
     settings.told_save_failed = true
     Dialog.tell("The app could not save its settings.")
 }

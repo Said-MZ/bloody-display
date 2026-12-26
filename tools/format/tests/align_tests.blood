@@ -60,7 +60,9 @@ test "a comment line does not end a group" {
 }
 
 test "the lines after a very long line align with it, not with the lines above" {
-    assert aligns("let a = 1\nlet a_name_that_is_much_longer_than_the_other_one = 2\nlet a_name_that_is_much_longer_than_the_other     = 3\n")
+    assert aligns(
+        "let a = 1\nlet a_name_that_is_much_longer_than_the_other_one = 2\nlet a_name_that_is_much_longer_than_the_other     = 3\n"
+    )
 }
 
 test "letters with more than one byte count as one column" {
