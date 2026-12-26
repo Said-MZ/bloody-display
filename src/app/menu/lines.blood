@@ -62,7 +62,7 @@ priv fn menu_lines(c: bloody.core.Controller, v: bloody.core.Volume, state: AppS
 }
 
 priv fn brightness_line(c: bloody.core.Controller, d: bloody.core.Display) -> Line {
-    let now = c.settings(d.monitor).brightness
+    let now = c.saved(d.monitor).brightness
     Line { title: "Brightness", slider: .Some(Slider { target: .Brightness(d.id), now, min: bloody.core.DIMMEST, max: bloody.core.FULL }) }
 }
 
@@ -83,7 +83,7 @@ priv fn rate_lines(d: bloody.core.Display) -> Vec<Line> {
 }
 
 priv fn shape_line(c: bloody.core.Controller, d: bloody.core.Display) -> Line {
-    let saved = c.settings(d.monitor)
+    let saved = c.saved(d.monitor)
     let children: Vec<Line> = [
         Line { title: "Always keep the current shape", checked: saved.automatic, command: .Some(.SaveShape(d.id)) }
         Line { title: "Use a shape from a file…", command: .Some(.ImportShape(d.id)) }

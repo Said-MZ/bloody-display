@@ -1,4 +1,4 @@
-/// The controller against a fake Mac with one external display (id 2) and one built-in display (id 1).
+/// A fake Mac for the tests, with one external display (id 2) and one built-in display (id 1).
 namespace bloody.core
 
 const WIDE: Mode = Mode { width: 2560, height: 1080, pixel_width: 5120, pixel_height: 2160, hz: 100 }

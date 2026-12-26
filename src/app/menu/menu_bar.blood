@@ -43,7 +43,7 @@ priv fn add_lines(menu: bloody.mac.Obj, lines: Vec<Line>, receiver: bloody.mac.O
         let item = bloody.mac.Cocoa.make(bloody.mac.Cocoa.item_class())
         bloody.mac.Cocoa.set_title(item, bloody.mac.text(line.title))
         bloody.mac.Cocoa.set_state(item, if line.checked { 1 } else { 0 })
-        bloody.mac.Cocoa.set_enabled(item, line.command is .Some(_) || line.children.len() > 0 || line.slider is .Some(_))
+        bloody.mac.Cocoa.set_enabled(item, line.command is .Some(_) || !line.children.is_empty() || line.slider is .Some(_))
         if line.command is .Some(command) {
             drawn.commands.push(command)
             bloody.mac.Cocoa.set_tag(item, drawn.commands.len().to_i64())
@@ -51,7 +51,7 @@ priv fn add_lines(menu: bloody.mac.Obj, lines: Vec<Line>, receiver: bloody.mac.O
             bloody.mac.Cocoa.set_action(item, bloody.mac.menu_action())
         }
         if line.slider is .Some(s) { drawn.sliders.push(DrawnSlider { control: add_slider(item, line.title, s, receiver), target: s.target }) }
-        if line.children.len() > 0 {
+        if !line.children.is_empty() {
             let submenu = bloody.mac.Cocoa.make(bloody.mac.Cocoa.menu_class())
             bloody.mac.Cocoa.set_auto_enable(submenu, false)
             add_lines(submenu, line.children, receiver, mut drawn)

@@ -7,6 +7,6 @@ test "settings that the app could not read are never replaced" {
         let c = started()
         for _ in 0..5 { c.step_brightness(2, -1) }
         assert Lab.world().file.len() == 0 && Lab.world().messages == 1
-        assert c.settings(LG).brightness == FULL - 5
+        assert c.saved(LG).brightness == FULL - 5
     }
 }

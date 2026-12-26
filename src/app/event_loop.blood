@@ -59,6 +59,7 @@ pub fn EventLoop.run(mut e: EventLoop) needs { Mac, bloody.core.SettingsFile, st
 }
 
 priv fn EventLoop.do_planned_work(mut e: EventLoop) needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.Unsafe } {
+    // A refresh can take long, so each later step reads the clock again.
     let now = now_ms()
     if e.screens_at is .Some(at) && now >= at {
         e.screens_at = .None
@@ -70,11 +71,11 @@ priv fn EventLoop.do_planned_work(mut e: EventLoop) needs { Mac, bloody.core.Set
     // Separate, because a new output must not touch the picture.
     if e.output_at is .Some(at) && now >= at {
         e.output_at = .None
-        e.volume.refresh(now)
+        e.volume.refresh(now_ms())
         e.must_draw = true
     }
-    e.controller.tick(now)
-    if e.volume.tick(now) { e.must_draw = true }
+    e.controller.tick(now_ms())
+    if e.volume.tick(now_ms()) { e.must_draw = true }
     bloody.mac.set_owns_volume(e.receiver, e.volume.reading is .Some(_))
     if e.key_tap is .None {
         e.key_tap = bloody.mac.start_key_tap(e.receiver)
@@ -159,7 +160,7 @@ priv fn now_ms() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() / 1_000_00
 priv fn wait_ms(now: u64, plans: [Option<u64>], longest: u64) -> u64 {
     let wait = longest
     for planned in plans {
-        if planned is .Some(at) { wait = std.num.min(wait, if at > now { at - now } else { 0 }) }
+        if planned is .Some(at) { wait = std.num.min(wait, at.saturating_sub(now)) }
     }
     wait
 }

@@ -13,13 +13,6 @@ test "a mode that macOS does not mark as safe is hidden" {
     assert decode_mode(raw) is .None
 }
 
-fn external() -> bloody.core.Display needs { bloody.core.Screens } fails { std.NotFound } {
-    for d in bloody.core.Screens.list() {
-        if !d.built_in { return d.clone() }
-    }
-    fail std.NotFound {}
-}
-
 @tag("hardware")
 test "reads the external display without a change" {
     provide { Quartz, Cocoa, QuartzScreens } {

@@ -47,7 +47,7 @@ test "an imported shape goes back when the user does not keep it" {
         c.import_shape(2, good_data(9).bytes())
         assert Lab.world().applied == 2
         assert Lab.world().active == .Some(good_data(1))
-        assert !c.settings(LG).automatic
+        assert !c.saved(LG).automatic
     }
 }
 
@@ -102,7 +102,7 @@ test "a second attempt starts the check time again" {
         c.refresh(9_000)
         Lab.change({ mut w => w.connected = false })
         c.tick(10_000)
-        assert c.settings(LG).automatic
+        assert c.saved(LG).automatic
         c.tick(19_000)
         assert Lab.world().restored == [0]
     }
@@ -129,7 +129,7 @@ test "a wake gives the display more time to come back" {
         Lab.change({ mut w => w.connected = false })
         c.wake(60_000)
         c.tick(60_000)
-        assert c.settings(LG).automatic && c.next_check_ms() == .Some(70_000)
+        assert c.saved(LG).automatic && c.next_check_ms() == .Some(70_000)
     }
 }
 
@@ -159,7 +159,7 @@ test "a stored brightness of zero does not stop the app" {
         Lab.change({ mut w => w.file = [Saved { monitor: LG.key(), brightness: 0, screen_data: "", automatic: false }] })
         let c = started()
         c.step_brightness(2, -1)
-        assert c.settings(LG).brightness == DIMMEST
+        assert c.saved(LG).brightness == DIMMEST
     }
 }
 
@@ -170,9 +170,9 @@ test "automatic screen data stops when the display does not come back" {
         assert c.next_check_ms() == .Some(10_000)
         Lab.change({ mut w => w.connected = false })
         c.tick(9_999)
-        assert c.settings(LG).automatic
+        assert c.saved(LG).automatic
         c.tick(10_000)
-        assert !c.settings(LG).automatic
+        assert !c.saved(LG).automatic
         assert Lab.world().active == .Some(good_data(1)) && Lab.world().messages == 1
         assert c.next_check_ms() is .None
     }
@@ -184,7 +184,7 @@ test "forget removes the saved shape and does not touch the picture" {
         let c = started()
         c.save_shape(2)
         c.forget_shape(2)
-        assert c.settings(LG).screen_data == "" && !c.settings(LG).automatic
+        assert c.saved(LG).screen_data == "" && !c.saved(LG).automatic
         assert Lab.world().active == .Some(good_data(9)) && Lab.world().applied == 0
     }
 }
@@ -198,7 +198,7 @@ test "keys change only external displays and stop at both ends" {
         c.step_brightness(2, -1)
         assert Lab.world().level == 0.9375
         for _ in 0..20 { c.step_brightness(2, -1) }
-        assert c.settings(LG).brightness == DIMMEST
+        assert c.saved(LG).brightness == DIMMEST
     }
 }
 

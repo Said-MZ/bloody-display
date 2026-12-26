@@ -1,6 +1,6 @@
 /// How macOS callbacks reach the app.
 ///
-/// A callback only writes to the inbox, then wakes the event loop. `slider.blood` has the one exception. The loop in `bloody.app` owns all state.
+/// A callback only writes to the inbox, then wakes the event loop. `docs/architecture.md` lists the exceptions. The loop in `bloody.app` owns all state.
 /// macOS runs every callback here on the main thread, so the inbox needs no lock.
 namespace bloody.mac
 

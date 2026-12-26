@@ -14,7 +14,7 @@ priv struct Check { priv monitor: Monitor, priv port: u64, priv at_ms: u64 }
 
 pub struct Controller {
     pub displays: Vec<Display>
-    priv store: Settings
+    priv settings: Settings
     /// The original color tables of the external displays. A slider can dim a display before `dim` runs.
     priv tables: Map<u32, Vec<f32>>
     priv dimmed: bool
@@ -24,7 +24,7 @@ pub struct Controller {
 }
 
 pub fn Controller.start() -> Controller needs { SettingsFile, Dialog } {
-    Controller { displays: [], store: Settings.load(), tables: [], dimmed: false, attempts: [], checks: [] }
+    Controller { displays: [], settings: Settings.load(), tables: [], dimmed: false, attempts: [], checks: [] }
 }
 
 /// Call it on wake, before the refresh. Displays need time to return, and an old failure says nothing now.
@@ -64,30 +64,30 @@ pub fn Controller.next_check_ms(c: Controller) -> Option<u64> {
 /// Removes automatic screen data when its display did not come back.
 pub fn Controller.tick(mut c: Controller, now_ms: u64) needs { Screens, ScreenLink, SettingsFile, Dialog } {
     let due: Vec<Check> = [check for check in c.checks if now_ms >= check.at_ms]
-    if due.len() == 0 { return }
+    if due.is_empty() { return }
     c.checks.retain { check => now_ms < check.at_ms }
     // The port, because an equal monitor on another port must not hide a lost one.
     let ports = [ScreenLink.port(d.id) for d in Screens.list()]
     for check in due {
         if ports.any({ port => port == .Some(check.port) }) { continue }
         restore_factory(check.port)
-        let settings = c.settings(check.monitor)
-        c.store.put(Saved { automatic: false, ..settings })
+        let saved = c.saved(check.monitor)
+        c.settings.put(Saved { automatic: false, ..saved })
         Dialog.tell("The screen did not come back, so the app stopped the saved screen shape.")
     }
 }
 
-pub fn Controller.settings(c: Controller, monitor: Monitor) -> Saved { c.store.get(monitor) }
+pub fn Controller.saved(c: Controller, monitor: Monitor) -> Saved { c.settings.get(monitor) }
 
 // Brightness
 
 pub fn Controller.set_brightness(mut c: Controller, id: u32, level: u32) needs { ColorTables, SettingsFile, Dialog } {
     let .Some(monitor) = c.external_monitor(id) else { return }
     let allowed = clamp_level(level)
-    let settings = c.settings(monitor)
-    if settings.brightness == allowed { return }
-    c.store.put(Saved { brightness: allowed, ..settings })
-    let has_table = match c.tables.get_view(id) { .Some(t) => t.len() > 0, .None => false }
+    let saved = c.saved(monitor)
+    if saved.brightness == allowed { return }
+    c.settings.put(Saved { brightness: allowed, ..saved })
+    let has_table = match c.tables.get_view(id) { .Some(t) => !t.is_empty(), .None => false }
     if has_table { return c.dim(id, allowed) }
     // macOS gave no table before. A slider can have dimmed the picture, so start from the macOS tables.
     c.dimmed = true
@@ -97,7 +97,7 @@ pub fn Controller.set_brightness(mut c: Controller, id: u32, level: u32) needs {
 /// Does nothing for the built-in display, because macOS controls it.
 pub fn Controller.step_brightness(mut c: Controller, id: u32, by: i32) needs { ColorTables, SettingsFile, Dialog } {
     let .Some(monitor) = c.external_monitor(id) else { return }
-    let level = clamp_level(c.settings(monitor).brightness).to_i32() + by
+    let level = clamp_level(c.saved(monitor).brightness).to_i32() + by
     c.set_brightness(id, std.num.max(level, 0).to_u32())
 }
 
@@ -105,10 +105,10 @@ pub fn Controller.step_brightness(mut c: Controller, id: u32, by: i32) needs { C
 priv fn Controller.apply_dimming(mut c: Controller) needs { ColorTables } {
     let dimmed: Vec<(u32, u32)> = []
     for d in c.displays {
-        let level = c.settings(d.monitor).brightness
+        let level = c.saved(d.monitor).brightness
         if !d.built_in && level != FULL { dimmed.push((d.id, clamp_level(level))) }
     }
-    if c.dimmed || dimmed.len() > 0 { ColorTables.reset() }
+    if c.dimmed || !dimmed.is_empty() { ColorTables.reset() }
     c.dimmed = false
     c.tables = []
     for d in c.displays {
@@ -119,7 +119,7 @@ priv fn Controller.apply_dimming(mut c: Controller) needs { ColorTables } {
 
 priv fn Controller.dim(mut c: Controller, id: u32, level: u32) needs { ColorTables } {
     let .Some(original) = c.tables.get_view(id) else { return }
-    if original.len() == 0 { return }
+    if original.is_empty() { return }
     c.dimmed = true
     ColorTables.write(id, scaled(original, level))
 }
@@ -171,8 +171,8 @@ pub fn Controller.save_shape(mut c: Controller, id: u32) needs { ScreenLink, Set
     let .Some(monitor) = c.external_monitor(id) else { return }
     let .Some(port) = ScreenLink.port(id) else { return Dialog.tell("The Mac cannot read the data of this screen.") }
     let .Some(data) = ScreenLink.current(port) else { return Dialog.tell("The Mac cannot read the data of this screen.") }
-    let settings = c.settings(monitor)
-    c.store.put(Saved { screen_data: data.to_hex(), automatic: true, ..settings })
+    let saved = c.saved(monitor)
+    c.settings.put(Saved { screen_data: data.to_hex(), automatic: true, ..saved })
 }
 
 /// Tries screen data from a file. It stays only when the user confirms the picture.
@@ -186,8 +186,8 @@ pub fn Controller.import_shape(mut c: Controller, id: u32, contents: [u8]) needs
     let previous = ScreenLink.current(port)
     if !override_with(port, data) { return }
     if Dialog.keep("Is the picture correct now?") {
-        let settings = c.settings(monitor)
-        c.store.put(Saved { screen_data: data.to_hex(), automatic: true, ..settings })
+        let saved = c.saved(monitor)
+        c.settings.put(Saved { screen_data: data.to_hex(), automatic: true, ..saved })
         return
     }
     match previous {
@@ -199,14 +199,14 @@ pub fn Controller.import_shape(mut c: Controller, id: u32, contents: [u8]) needs
 /// The picture does not change now, because the factory data can be the wrong shape.
 pub fn Controller.forget_shape(mut c: Controller, id: u32) needs { SettingsFile, Dialog } {
     let .Some(monitor) = c.external_monitor(id) else { return }
-    let settings = c.settings(monitor)
-    c.store.put(Saved { screen_data: "", automatic: false, ..settings })
+    let saved = c.saved(monitor)
+    c.settings.put(Saved { screen_data: "", automatic: false, ..saved })
 }
 
 priv fn Controller.apply_automatically(mut c: Controller, id: u32, monitor: Monitor, now_ms: u64) needs { ScreenLink, Dialog } {
-    let settings = c.settings(monitor)
-    if !settings.automatic { return }
-    let .Some(data) = ScreenData.parse_file(std.bytes.of_str(settings.screen_data)) else { return }
+    let saved = c.saved(monitor)
+    if !saved.automatic { return }
+    let .Some(data) = ScreenData.parse_file(std.bytes.of_str(saved.screen_data)) else { return }
     let .Some(port) = ScreenLink.port(id) else { return }
     let .Some(current) = ScreenLink.current(port) else { return }
     if current == data {
