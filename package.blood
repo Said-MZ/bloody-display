@@ -1,0 +1,29 @@
+Package {
+    name: "bloody"
+    version: "0.1.0"
+    entry: "bloody.app.main"
+    toolchain: "0.0.23"
+    caps: [.Clock, .Env, .Fs, .Stdio]
+    ffi: Ffi {
+        symbols: [
+            "@indirect", "bloody_*"
+            "CG*", "CoreDisplay_DisplayCreateInfoDictionary", "IO*", "CF*", "AXIsProcessTrustedWithOptions"
+            "objc_*", "class_*", "object_*", "sel_registerName"
+            "NS*", "SMAppService"
+            "sharedApplication", "setActivationPolicy:", "finishLaunching", "activateIgnoringOtherApps:"
+            "nextEventMatchingMask:untilDate:inMode:dequeue:", "sendEvent:", "postEvent:atStart:"
+            "otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"
+            "eventWithCGEvent:", "subtype", "data1", "dateWithTimeIntervalSinceNow:"
+            "stringWithUTF8String:", "UTF8String", "numberWithBool:", "dictionaryWithObject:forKey:", "objectForKey:"
+            "unsignedIntValue", "count", "objectAtIndex:"
+            "screens", "localizedName", "deviceDescription"
+            "systemStatusBar", "statusItemWithLength:", "button", "setImage:", "imageWithSystemSymbolName:accessibilityDescription:"
+            "new", "removeAllItems", "addItem:", "separatorItem", "setAutoenablesItems:", "setMenu:", "setSubmenu:"
+            "setTitle:", "setTarget:", "setAction:", "setTag:", "tag", "setState:", "setEnabled:"
+            "defaultCenter", "sharedWorkspace", "notificationCenter", "addObserver:selector:name:object:"
+            "openPanel", "runModal", "URL", "path"
+            "mainAppService", "status", "registerAndReturnError:", "unregisterAndReturnError:"
+        ]
+        macos: Link { frameworks: ["AppKit", "ApplicationServices", "CoreDisplay", "CoreFoundation", "CoreGraphics", "IOKit", "ServiceManagement"] }
+    }
+}

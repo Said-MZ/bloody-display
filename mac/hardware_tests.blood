@@ -1,0 +1,72 @@
+/// These tests need a Mac with an external display. `make test-hardware` runs them.
+namespace bloody.mac
+
+fn external() -> bloody.core.Display needs { bloody.core.Screens } fails { std.NotFound } {
+    for d in bloody.core.Screens.list() {
+        if !d.built_in { return d.clone() }
+    }
+    fail std.NotFound {}
+}
+
+@tag("hardware")
+test "reads the external display without a change" {
+    provide { Quartz, Cocoa, QuartzScreens } {
+        let d = external()?
+        assert d.current is .Some(_)
+        assert d.modes.len() > 1 && d.name != "Display ${d.id}"
+    }
+}
+
+@tag("hardware")
+test "the screen data belongs to the same monitor" {
+    provide { Quartz, Kernel, Cocoa, QuartzScreens, VideoLink } {
+        let d = external()?
+        let .Some(port) = bloody.core.ScreenLink.port(d.id) else { return assert false }
+        let .Some(data) = bloody.core.ScreenLink.current(port) else { return assert false }
+        assert data.monitor() == d.monitor
+    }
+}
+
+/// The picture is darker for a moment.
+@tag("hardware")
+test "dimming writes the color table and reset restores it" {
+    provide { Quartz, Kernel, Cocoa, QuartzScreens, QuartzTables } {
+        let d = external()?
+        let original = bloody.core.ColorTables.read(d.id)
+        assert original.len() > 3
+        let peak = original.len() / 3 - 1
+        bloody.core.ColorTables.write(d.id, bloody.core.scaled(original, 8))
+        let dimmed = bloody.core.ColorTables.read(d.id)
+        bloody.core.ColorTables.reset()
+        assert (dimmed[peak] - original[peak] / 2.0).abs() < 0.01
+        assert (bloody.core.ColorTables.read(d.id)[peak] - original[peak]).abs() < 0.01
+    }
+}
+
+/// The screen goes black for a moment, twice.
+@tag("hardware")
+test "a trial mode takes effect and the old mode comes back" {
+    provide { Quartz, Cocoa, QuartzScreens } {
+        let d = external()?
+        let .Some(before) = d.current else { return assert false }
+        let rates = d.rates()
+        let .Some(i) = rates.find_index({ m => m != before }) else { return assert false }
+        bloody.core.Screens.set_mode(d.id, rates[i], false)?
+        let during = external()?.current
+        bloody.core.Screens.set_mode(d.id, before, false)?
+        assert during == .Some(rates[i])
+        assert external()?.current == .Some(before)
+    }
+}
+
+/// macOS starts the connection again, so the screen goes black for a moment. The data and the shape stay the same.
+@tag("hardware")
+test "macOS accepts the current screen data as an override" {
+    provide { Quartz, Kernel, Cocoa, QuartzScreens, VideoLink } {
+        let d = external()?
+        let .Some(port) = bloody.core.ScreenLink.port(d.id) else { return assert false }
+        let .Some(data) = bloody.core.ScreenLink.current(port) else { return assert false }
+        bloody.core.ScreenLink.override_with(port, data)?
+        assert bloody.core.ScreenLink.current(port) == .Some(data.clone())
+    }
+}

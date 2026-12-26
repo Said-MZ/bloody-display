@@ -1,0 +1,56 @@
+/// Draws the lines of `menu.blood` in the macOS menu bar.
+namespace bloody.app
+
+/// `NSSquareStatusItemLength` in `NSStatusBar.h`.
+const SQUARE: f64 = -2.0
+
+/// Returns the menu to fill. It lives until the app ends.
+pub fn make_menu_bar() -> bloody.mac.Obj needs { bloody.mac.Cocoa } {
+    let menu = bloody.mac.Cocoa.make(bloody.mac.Cocoa.menu_class())
+    bloody.mac.Cocoa.set_auto_enable(menu, false)
+    let item = bloody.mac.Cocoa.status_item(bloody.mac.Cocoa.status_bar(bloody.mac.Cocoa.status_bar_class()), SQUARE)
+    // The status bar does not keep its items, so the app must.
+    let _ = bloody.mac.Cocoa.retain(item)
+    let image = bloody.mac.Cocoa.symbol(bloody.mac.Cocoa.image_class(), bloody.mac.text("display"), bloody.mac.text("Bloody Display"))
+    bloody.mac.Cocoa.set_image(bloody.mac.Cocoa.button(item), image)
+    bloody.mac.Cocoa.set_menu(item, menu)
+    menu
+}
+
+/// Replaces the menu. The tag of an item is the position of its command in the result, plus one.
+pub fn draw(menu: bloody.mac.Obj, lines: Vec<Line>, receiver: bloody.mac.Obj) -> Vec<Command> needs { bloody.mac.Cocoa, bloody.mac.Kernel } {
+    let commands: Vec<Command> = []
+    bloody.mac.with_pool() {
+        bloody.mac.Cocoa.clear(menu)
+        add_lines(menu, lines, receiver, mut commands)
+    }
+    commands
+}
+
+fn add_lines(menu: bloody.mac.Obj, lines: Vec<Line>, receiver: bloody.mac.Obj, mut commands: Vec<Command>) needs { bloody.mac.Cocoa, bloody.mac.Kernel } {
+    for line in lines {
+        if line.title == "" {
+            bloody.mac.Cocoa.add_item(menu, bloody.mac.Cocoa.separator(bloody.mac.Cocoa.item_class()))
+            continue
+        }
+        let item = bloody.mac.Cocoa.make(bloody.mac.Cocoa.item_class())
+        bloody.mac.Cocoa.set_title(item, bloody.mac.text(line.title))
+        bloody.mac.Cocoa.set_state(item, if line.checked { 1 } else { 0 })
+        bloody.mac.Cocoa.set_enabled(item, line.command is .Some(_) || line.children.len() > 0)
+        if line.command is .Some(command) {
+            commands.push(command)
+            bloody.mac.Cocoa.set_tag(item, commands.len().to_i64())
+            bloody.mac.Cocoa.set_target(item, receiver)
+            bloody.mac.Cocoa.set_action(item, bloody.mac.menu_action())
+        }
+        if line.children.len() > 0 {
+            let submenu = bloody.mac.Cocoa.make(bloody.mac.Cocoa.menu_class())
+            bloody.mac.Cocoa.set_auto_enable(submenu, false)
+            add_lines(submenu, line.children, receiver, mut commands)
+            bloody.mac.Cocoa.set_submenu(item, submenu)
+            bloody.mac.Kernel.release(submenu)
+        }
+        bloody.mac.Cocoa.add_item(menu, item)
+        bloody.mac.Kernel.release(item)
+    }
+}

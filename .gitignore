@@ -1,8 +1,6 @@
-.build/
+.blood/
 build/
 .DS_Store
-.swiftpm/
-*.xcodeproj
 
 # Personal monitor data. It contains serial numbers. Never commit it.
 local/

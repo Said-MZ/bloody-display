@@ -1,0 +1,59 @@
+# Architecture
+
+```
+app/   menu and event loop  --->  core/  all rules, and the services that they need
+  |                                 ^
+  +------------------------------>  mac/   layers that implement the services
+```
+
+| Folder | Namespace | Job |
+|---|---|---|
+| `core/` | `bloody.core` | Values, rules and `Controller`. No native calls |
+| `mac/` | `bloody.mac` | One layer for each macOS mechanism. `native.blood` declares every native function |
+| `app/` | `bloody.app` | The menu as data, its drawing, and the event loop |
+
+`core/ports.blood` has the services. Blood checks the `needs` of each function, so a rule cannot reach macOS in a hidden way.
+
+## State
+
+`Controller` holds all state, and `run` in `app/main.blood` owns the only one. There are no global variables.
+
+macOS callbacks cannot reach that state. A callback in `mac/inbox.blood` only writes to the `Inbox`, then wakes the event loop. The loop reads the inbox and calls the controller. Everything runs on the main thread.
+
+## The event loop
+
+1. Refresh, if a screen change settled. Screen messages come in groups, so the loop waits 500 ms.
+2. Run `Controller.tick`, and look for the Accessibility permission while it is missing.
+3. Draw the menu again if something changed.
+4. Wait for one event, or for the next planned work.
+5. Read the inbox and act on it.
+
+`Controller.refresh` runs at start, on wake and on each screen change. It must be safe to run many times.
+
+macOS runs its own loop while a menu is open, so ours stops. A menu slider would thus have no effect until the menu closes.
+
+## Risky changes
+
+The controller makes the change, then calls `Dialog.keep`. The answer is `false` after 15 seconds, and then the controller goes back. "Undo" is the default button, because the user can press Return on a screen that they cannot read.
+
+A question stops the event loop. The loop turns the keyboard tap off for that time, because a stopped tap delays every key.
+
+A trial mode uses `kCGConfigureForAppOnly`, so macOS also undoes it if the app crashes. Screen data has no such protection.
+
+## Automatic screen data
+
+It runs only for data that the user saw and kept. Two limits protect the user:
+
+- **Two attempts.** Each attempt causes a screen change, which causes a refresh. The limit stops a loop. A success resets the count.
+- **Ten seconds.** If the display is not back by then, the app restores the factory data and turns the feature off.
+
+## Settings
+
+`~/Library/Application Support/Bloody Display/settings.json`. The app moves a damaged file to `settings.json.damaged`.
+
+## Add a feature
+
+1. Add the rule to `core/`, with a service in `ports.blood` if it needs macOS.
+2. Test the rule with the fake `Mac` layer in `controller_tests.blood`.
+3. Implement the service in `mac/`, and add a hardware test. Add its name to `HARDWARE_TESTS` in the `Makefile`.
+4. Add a `Command` and a `Line` in `app/menu.blood`, and handle the command in `perform`.

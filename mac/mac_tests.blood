@@ -1,0 +1,48 @@
+/// The parts of the macOS layer that need no screen.
+namespace bloody.mac
+
+const SAVED: bloody.core.Saved = bloody.core.Saved { monitor: "1-2-3", brightness: 9, screen_data: "00ff", automatic: true }
+
+test "settings survive a restart" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, JsonSettings("/home/a/Bloody Display") } {
+        assert bloody.core.SettingsFile.load().len() == 0
+        assert bloody.core.SettingsFile.save([SAVED])
+        assert bloody.core.SettingsFile.load() == [SAVED]
+    }
+}
+
+test "a damaged settings file is kept under another name" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, JsonSettings("/d") } {
+        std.sys.Fs.make_dir_all("/d")?
+        std.sys.Fs.write_atomic("/d/settings.json", "[{]")?
+        assert bloody.core.SettingsFile.load().len() == 0
+        assert std.sys.Fs.read_text("/d/settings.json.damaged")? == "[{]"
+    }
+}
+
+test "brightness keys are recognized in both forms" {
+    assert BrightnessKey.from_media_key(8, 0x2_0A00) == .Some(BrightnessKey { up: true, pressed: true })
+    assert BrightnessKey.from_media_key(8, 0x3_0B00) == .Some(BrightnessKey { up: false, pressed: false })
+    assert BrightnessKey.from_media_key(8, 0x0_0A00) is .None
+    assert BrightnessKey.from_media_key(7, 0x2_0A00) is .None
+    assert BrightnessKey.from_key_code(145, true) == .Some(BrightnessKey { up: false, pressed: true })
+    assert BrightnessKey.from_key_code(0, true) is .None
+}
+
+test "a registry path gives the number of the external connection" {
+    assert external_port("IOService:/arm-io/dispext12:dcpav/DCPAVServiceProxy") == .Some(12)
+    assert external_port("IOService:/arm-io/disp0:dcpav") is .None
+    assert external_port("dispext") is .None
+}
+
+test "a mode that macOS does not mark as safe is hidden" {
+    let raw: Vec<u8> = Vec.filled<u8>(0xD4, 0)
+    raw[0] = 101
+    raw[0x09] = 0x0A
+    raw[0xBE] = 100
+    raw[0xC0] = 3
+    let .Some(m) = decode_mode(raw) else { return assert false }
+    assert m.number == 101 && m.mode.width == 2560 && m.mode.hz == 100
+    raw[0xC0] = 1
+    assert decode_mode(raw) is .None
+}

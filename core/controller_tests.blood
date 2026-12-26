@@ -1,0 +1,260 @@
+/// The controller against a fake Mac with one external display (id 2) and one built-in display (id 1).
+namespace bloody.core
+
+const WIDE: Mode = Mode { width: 2560, height: 1080, pixel_width: 5120, pixel_height: 2160, hz: 100 }
+const SLOW: Mode = Mode { width: 2560, height: 1080, pixel_width: 5120, pixel_height: 2160, hz: 60 }
+const SMALL: Mode = Mode { width: 1920, height: 1080, pixel_width: 1920, pixel_height: 1080, hz: 100 }
+const LG: Monitor = Monitor { vendor: 0x1E6D, model: 0x5BF7, serial: 7 }
+
+struct World {
+    connected: bool = true
+    refuses: bool = false
+    ignores_override: bool = false
+    answer: bool = true
+    mode: Mode = WIDE
+    permanent: Option<Mode> = .None
+    active: Option<ScreenData> = .None
+    applied: u64 = 0
+    level: f32 = 1.0
+    resets: u64 = 0
+    questions: u64 = 0
+    messages: u64 = 0
+    file: Vec<Saved> = []
+}
+
+/// The controls of the fake Mac.
+service Lab {
+    fn change(f: fn(mut World) -> ());
+    fn world() -> World;
+}
+
+layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
+    let state: std.sync.Shared<std.sync.Mutex<World>> = std.sync.Shared.new_mutex<World>(World { active: .Some(good_data(1)) })
+
+    fn change(f: fn(mut World) -> ()) { std.sync.Shared.with_mutex(state, { mut w: World => f(mut w) }) }
+    fn world() -> World {
+        std.sync.Shared.with_mutex(state, { (mut w: World) -> World => World {
+            connected: w.connected, refuses: w.refuses, ignores_override: w.ignores_override, answer: w.answer
+            mode: w.mode, permanent: w.permanent, active: w.active.clone(), applied: w.applied, level: w.level
+            resets: w.resets, questions: w.questions, messages: w.messages, file: w.file.clone()
+        } })
+    }
+
+    fn list() -> Vec<Display> {
+        std.sync.Shared.with_mutex(state, { (mut w: World) -> Vec<Display> =>
+            let out: Vec<Display> = [Display {
+                id: 1, monitor: Monitor { vendor: 1, model: 1, serial: 1 }, name: "Built-in", built_in: true
+                current: .None, modes: []
+            }]
+            if w.connected {
+                out.push(Display { id: 2, monitor: LG, name: "LG", built_in: false, current: .Some(w.mode), modes: [WIDE, SLOW, SMALL] })
+            }
+            out
+        })
+    }
+    fn set_mode(id: u32, mode: Mode, permanent: bool) fails { Refused } {
+        let ok = std.sync.Shared.with_mutex(state, { (mut w: World) -> bool =>
+            if w.refuses { return false }
+            w.mode = mode
+            if permanent { w.permanent = .Some(mode) }
+            true
+        })
+        if !ok { fail Refused { code: 1000 } }
+    }
+
+    fn port(id: u32) -> Option<u64> { if id == 2 { .Some(0) } else { .None } }
+    fn current(port: u64) -> Option<ScreenData> {
+        std.sync.Shared.with_mutex(state, { (mut w: World) -> Option<ScreenData> => w.active.clone() })
+    }
+    fn override_with(port: u64, data: ScreenData) fails { Refused } {
+        std.sync.Shared.with_mutex(state, { mut w: World =>
+            w.applied += 1
+            if !w.ignores_override { w.active = .Some(data.clone()) }
+        })
+    }
+    fn restore_factory(port: u64) fails { Refused } {
+        std.sync.Shared.with_mutex(state, { mut w: World => w.active = .Some(good_data(1)) })
+    }
+
+    fn read(id: u32) -> Vec<f32> { [1.0, 1.0, 1.0] }
+    fn write(id: u32, table: Vec<f32>) {
+        let level = table[0]
+        std.sync.Shared.with_mutex(state, { mut w: World => w.level = level })
+    }
+    fn reset() {
+        std.sync.Shared.with_mutex(state, { mut w: World =>
+            w.level = 1.0
+            w.resets += 1
+        })
+    }
+
+    fn load() -> Vec<Saved> { std.sync.Shared.with_mutex(state, { (mut w: World) -> Vec<Saved> => w.file.clone() }) }
+    fn save(all: Vec<Saved>) -> bool {
+        std.sync.Shared.with_mutex(state, { (mut w: World) -> bool =>
+            w.file = all.clone()
+            true
+        })
+    }
+
+    fn keep(question: str) -> bool {
+        std.sync.Shared.with_mutex(state, { (mut w: World) -> bool =>
+            w.questions += 1
+            w.answer
+        })
+    }
+    fn tell(message: str) { std.sync.Shared.with_mutex(state, { mut w: World => w.messages += 1 }) }
+}
+
+/// Valid screen data of the fake monitor. `variant` makes two data sets differ.
+fn good_data(variant: u8) -> ScreenData { data_for(7, variant) }
+
+fn data_for(serial: u8, variant: u8) -> ScreenData {
+    let b: Vec<u8> = Vec.filled<u8>(128, 0)
+    for i in 1..7 { b[i] = 0xFF }
+    b[8] = 0x1E
+    b[9] = 0x6D
+    b[10] = 0xF7
+    b[11] = 0x5B
+    b[12] = serial
+    b[20] = variant
+    let sum: u8 = 0
+    for v in b { sum = sum.wrapping_add(v) }
+    b[127] = (0u8).wrapping_sub(sum)
+    match ScreenData.parse(b) {
+        .Some(data) => data
+        .None => ScreenData { bytes: [] }
+    }
+}
+
+fn started() -> Controller needs { Screens, ScreenLink, ColorTables, SettingsFile, Dialog } {
+    let c = Controller.start()
+    c.refresh(0)
+    c
+}
+
+test "a mode becomes permanent only after the user keeps it" {
+    provide { Mac } {
+        let c = started()
+        c.set_mode(2, SLOW)
+        assert Lab.world().questions == 1
+        assert Lab.world().permanent == .Some(SLOW)
+    }
+}
+
+test "a mode goes back when the user does not keep it" {
+    provide { Mac } {
+        Lab.change({ mut w => w.answer = false })
+        let c = started()
+        c.set_mode(2, SMALL)
+        assert Lab.world().mode == WIDE
+    }
+}
+
+test "a refused mode gives a message and no question" {
+    provide { Mac } {
+        Lab.change({ mut w => w.refuses = true })
+        let c = started()
+        c.set_mode(2, SMALL)
+        assert Lab.world().questions == 0 && Lab.world().messages == 1
+    }
+}
+
+test "a saved shape comes back after the screen loses it" {
+    provide { Mac } {
+        Lab.change({ mut w => w.active = .Some(good_data(9)) })
+        let c = started()
+        c.save_shape(2)
+        assert Lab.world().questions == 0
+        Lab.change({ mut w => w.active = .Some(good_data(1)) })
+        c.refresh(0)
+        assert Lab.world().active == .Some(good_data(9))
+    }
+}
+
+test "an imported shape goes back when the user does not keep it" {
+    provide { Mac } {
+        Lab.change({ mut w => w.answer = false })
+        let c = started()
+        c.import_shape(2, good_data(9).bytes())
+        assert Lab.world().applied == 2
+        assert Lab.world().active == .Some(good_data(1))
+        assert !c.settings(LG).automatic
+    }
+}
+
+test "import refuses the data of another monitor" {
+    provide { Mac } {
+        let c = started()
+        c.import_shape(2, data_for(8, 1).bytes())
+        assert Lab.world().applied == 0 && Lab.world().messages == 1
+    }
+}
+
+test "automatic screen data stops after two failed attempts" {
+    provide { Mac } {
+        Lab.change({ mut w =>
+            w.ignores_override = true
+            w.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
+        })
+        let c = started()
+        for _ in 0..5 { c.refresh(0) }
+        assert Lab.world().applied == 2
+    }
+}
+
+test "automatic screen data stops when the display does not come back" {
+    provide { Mac } {
+        Lab.change({ mut w => w.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }] })
+        let c = started()
+        assert c.next_check_ms() == .Some(10_000)
+        Lab.change({ mut w => w.connected = false })
+        c.tick(9_999)
+        assert c.settings(LG).automatic
+        c.tick(10_000)
+        assert !c.settings(LG).automatic
+        assert Lab.world().active == .Some(good_data(1)) && Lab.world().messages == 1
+        assert c.next_check_ms() is .None
+    }
+}
+
+test "forget removes the saved shape and does not touch the picture" {
+    provide { Mac } {
+        Lab.change({ mut w => w.active = .Some(good_data(9)) })
+        let c = started()
+        c.save_shape(2)
+        c.forget_shape(2)
+        assert c.settings(LG).screen_data == "" && !c.settings(LG).automatic
+        assert Lab.world().active == .Some(good_data(9)) && Lab.world().applied == 0
+    }
+}
+
+test "keys change only external displays and stop at both ends" {
+    provide { Mac } {
+        let c = started()
+        c.step_brightness(1, false)
+        c.step_brightness(2, true)
+        assert Lab.world().level == 1.0 && Lab.world().file.len() == 0
+        c.step_brightness(2, false)
+        assert Lab.world().level == 0.9375
+        for _ in 0..20 { c.step_brightness(2, false) }
+        assert c.settings(LG).brightness == DIMMEST
+    }
+}
+
+test "refresh applies the stored brightness again" {
+    provide { Mac } {
+        let c = started()
+        c.set_brightness(2, 8)
+        Lab.change({ mut w => w.level = 1.0 })
+        c.refresh(0)
+        assert Lab.world().level == 0.5
+    }
+}
+
+test "full brightness never touches the color tables" {
+    provide { Mac } {
+        let c = started()
+        c.stop()
+        assert Lab.world().resets == 0
+    }
+}

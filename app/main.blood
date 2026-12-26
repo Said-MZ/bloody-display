@@ -1,0 +1,112 @@
+/// Starts the app, waits for events, and gives each one to the controller.
+namespace bloody.app
+
+/// macOS sends many messages for one screen change. The app waits until they stop.
+const SETTLE_MS: u64 = 500
+/// How often the app looks for the Accessibility permission while it is missing.
+const PERMISSION_MS: u64 = 5_000
+const LONG_WAIT_MS: u64 = 3_600_000
+/// `NSApplicationActivationPolicyAccessory` in `NSRunningApplication.h`: no Dock icon.
+const ACCESSORY: i64 = 1
+const ANY_EVENT: u64 = 0xFFFF_FFFF_FFFF_FFFF
+
+pub bundle Mac = {
+    bloody.mac.Quartz, bloody.mac.Kernel, bloody.mac.Cocoa, bloody.mac.Callbacks,
+    bloody.mac.QuartzScreens, bloody.mac.VideoLink, bloody.mac.QuartzTables, bloody.mac.SystemDialogs
+}
+
+pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let home = std.sys.Env.var("HOME") ?? "."
+    provide { Mac, std.Unsafe, bloody.mac.JsonSettings("$home/Library/Application Support/Bloody Display") } { run() }
+}
+
+fn run() needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.Unsafe } {
+    let app = bloody.mac.Cocoa.app(bloody.mac.Cocoa.app_class())
+    let _ = bloody.mac.Cocoa.set_policy(app, ACCESSORY)
+    bloody.mac.Cocoa.finish_launching(app)
+    let receiver = bloody.mac.make_receiver()
+    let menu = bloody.mac.with_pool() {
+        bloody.mac.watch_screens(receiver)
+        make_menu_bar()
+    }
+
+    let controller = bloody.core.Controller.start()
+    let tap = bloody.mac.start_key_tap(receiver)
+    let commands: Vec<Command> = []
+    let refresh_at: Option<u64> = .Some(0)
+    let changed = true
+    loop {
+        if refresh_at is .Some(at) && now_ms() >= at {
+            refresh_at = .None
+            controller.refresh(now_ms())
+            changed = true
+        }
+        controller.tick(now_ms())
+        if tap is .None {
+            tap = bloody.mac.start_key_tap(receiver)
+            changed = changed || tap is .Some(_)
+        }
+        if changed { commands = draw(menu, menu_lines(controller, tap is .Some(_), bloody.mac.opens_at_login()), receiver) }
+        changed = false
+
+        let wait = wait_ms(now_ms(), refresh_at, controller.next_check_ms(), tap is .Some(_))
+        bloody.mac.with_pool() { handle_one_event(app, wait) }
+
+        let inbox = bloody.mac.take_inbox(receiver)
+        if inbox.screens_changed != 0 { refresh_at = .Some(now_ms() + SETTLE_MS) }
+        if inbox.tap_stopped != 0 && tap is .Some(t) { bloody.mac.Quartz.enable_tap(t, true) }
+        for _ in 0..inbox.steps.abs() { controller.step_brightness(inbox.step_display, inbox.steps > 0) }
+        if inbox.tag > 0 && inbox.tag.to_u64() <= commands.len() {
+            // A question stops this loop, and a stopped loop delays every key press. So the tap rests.
+            if tap is .Some(t) { bloody.mac.Quartz.enable_tap(t, false) }
+            let go_on = perform(mut controller, commands[inbox.tag.to_u64() - 1])
+            if tap is .Some(t) { bloody.mac.Quartz.enable_tap(t, true) }
+            if !go_on { break }
+        }
+        changed = inbox.tag > 0 || inbox.steps != 0
+    }
+    controller.stop()
+}
+
+fn now_ms() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() / 1_000_000 }
+
+/// The time until the next planned work.
+fn wait_ms(now: u64, refresh_at: Option<u64>, check_at: Option<u64>, has_keys: bool) -> u64 {
+    let wait = if has_keys { LONG_WAIT_MS } else { PERMISSION_MS }
+    for planned in [refresh_at, check_at] {
+        if planned is .Some(at) && at < now + wait { wait = if at > now { at - now } else { 0 } }
+    }
+    wait
+}
+
+fn handle_one_event(app: bloody.mac.Obj, wait: u64) needs { bloody.mac.Cocoa } {
+    let until = bloody.mac.Cocoa.date_in(bloody.mac.Cocoa.date_class(), wait.to_f64() / 1000.0)
+    let event = bloody.mac.Cocoa.next_event(app, ANY_EVENT, until, bloody.mac.text(bloody.mac.DEFAULT_MODE), true)
+    if event is .Some(e) { bloody.mac.Cocoa.send_event(app, e) }
+}
+
+/// False when the app must end.
+fn perform(mut c: bloody.core.Controller, command: Command) -> bool needs { Mac, bloody.core.SettingsFile, std.sys.Fs } {
+    match command {
+        .SetBrightness { id, level } => c.set_brightness(id, level)
+        .SetMode { id, mode } => c.set_mode(id, mode)
+        .SaveShape(id) => c.save_shape(id)
+        .ImportShape(id) => import(mut c, id)
+        .ForgetShape(id) => c.forget_shape(id)
+        .AllowKeys => bloody.mac.ask_for_keys()
+        .OpenAtLogin(on) => {
+            if !bloody.mac.set_opens_at_login(on) { bloody.core.Dialog.tell("macOS did not change the login setting.") }
+        }
+        .Quit => return false
+    }
+    true
+}
+
+fn import(mut c: bloody.core.Controller, id: u32) needs { Mac, bloody.core.SettingsFile, std.sys.Fs } {
+    let .Some(path) = bloody.mac.choose_file() else { return }
+    let contents = std.bytes.Bytes.new()
+    try { let _ = std.sys.Fs.read_into(path, mut contents)? } catch {
+        std.sys.IoError { .. } => return bloody.core.Dialog.tell("The app cannot read this file.")
+    }
+    c.import_shape(id, contents)
+}

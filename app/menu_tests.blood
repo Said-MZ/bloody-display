@@ -1,0 +1,50 @@
+/// What the menu shows for one external display.
+namespace bloody.app
+
+const WIDE: bloody.core.Mode = bloody.core.Mode { width: 2560, height: 1080, pixel_width: 5120, pixel_height: 2160, hz: 100 }
+
+layer OneDisplay: bloody.core.Screens, bloody.core.ScreenLink, bloody.core.ColorTables, bloody.core.SettingsFile, bloody.core.Dialog {
+    fn list() -> Vec<bloody.core.Display> {
+        [bloody.core.Display {
+            id: 2, monitor: bloody.core.Monitor { vendor: 1, model: 2, serial: 3 }, name: "LG", built_in: false
+            current: .Some(WIDE), modes: [WIDE, bloody.core.Mode { hz: 60, ..WIDE }]
+        }]
+    }
+    fn set_mode(id: u32, mode: bloody.core.Mode, permanent: bool) {}
+    fn port(id: u32) -> Option<u64> { .None }
+    fn current(port: u64) -> Option<bloody.core.ScreenData> { .None }
+    fn override_with(port: u64, data: bloody.core.ScreenData) {}
+    fn restore_factory(port: u64) {}
+    fn read(id: u32) -> Vec<f32> { [] }
+    fn write(id: u32, table: Vec<f32>) {}
+    fn reset() {}
+    fn load() -> Vec<bloody.core.Saved> { [bloody.core.Saved { monitor: "1-2-3", brightness: 8, screen_data: "", automatic: false }] }
+    fn save(all: Vec<bloody.core.Saved>) -> bool { true }
+    fn keep(question: str) -> bool { false }
+    fn tell(message: str) {}
+}
+
+test "the menu shows the state of an external display" {
+    provide { OneDisplay } {
+        let c = bloody.core.Controller.start()
+        c.refresh(0)
+        let lines = menu_lines(c, false, true)
+        assert [l.title.clone() for l in lines] == [
+            "LG", "Brightness: 50%", "Resolution", "Refresh rate", "Screen shape", ""
+            "Allow the brightness keys…", "Open at login", "Quit Bloody Display"
+        ]
+        assert lines[1].children.len() == 8 && lines[1].children[4].checked
+        assert [l.title.clone() for l in lines[3].children] == ["100 Hz", "60 Hz"]
+        assert lines[3].children[0].checked && !lines[3].children[1].checked
+        assert lines[4].children.len() == 2
+        assert lines[7].checked
+        assert menu_lines(c, true, true).len() == lines.len() - 1
+    }
+}
+
+test "the event loop wakes for the first planned work" {
+    assert wait_ms(1_000, .None, .None, true) == LONG_WAIT_MS
+    assert wait_ms(1_000, .None, .None, false) == PERMISSION_MS
+    assert wait_ms(1_000, .Some(1_500), .Some(1_200), true) == 200
+    assert wait_ms(1_000, .Some(900), .None, true) == 0
+}
