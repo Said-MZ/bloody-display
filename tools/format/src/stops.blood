@@ -6,9 +6,23 @@ namespace format
 pub enum Shape { Binding, Arm, Function, Condition, Loop, Assertion, Other }
 
 @derive(Eq, Show)
-pub enum Place { Keyword, Value, Assign, Arrow, Returns, Needs, Fails, Compare, Open, Else, Close, Label { name: str } }
+pub enum Place {
+    Keyword,
+    Value,
+    Assign,
+    Arrow,
+    Returns,
+    Needs,
+    Fails,
+    Compare,
+    Open,
+    Else,
+    Close,
+    Label { name: str }
+}
 
-/// `word` is `None` when lines of this shape can have the place, but this line does not. It then stays in the group.
+/// `word` is `None` when lines of this shape can have the place, but this line does not.
+/// It then stays in the group.
 pub struct Stop { pub place: Place, pub word: Option<u64> }
 
 pub struct Row { pub shape: Shape, pub stops: Vec<Stop> }
@@ -18,22 +32,37 @@ priv const COMPARE: [str; 8]  = ["==", "!=", "<", ">", "<=", ">=", "is", "in"]
 
 pub fn row_of(line: Line) -> Row {
     let first = line.words[0].text
-    if first == "if"                      { return one_line_block(line, .Condition) }
-    if first == "for" || first == "while" { return one_line_block(line, .Loop)      }
-    if first == "assert" {
+    if first == "needs" || first == "fails" { return Row { shape: .Other, stops: [] } }
+    if first == "if"                        { return one_line_block(line, .Condition) }
+    if first == "for" || first == "while"   { return one_line_block(line, .Loop)      }
+    if first == "assert" || first == "&&" || first == "||" {
         let compare = Stop { place: .Compare, word: only_compare(line, line.words.len()) }
         return Row { shape: .Assertion, stops: [compare] }
     }
     if find(line, 0, { word => word == "=>" }) is .Some(arrow) {
-        return Row { shape: .Arm, stops: with_tail([Stop { place: .Arrow, word: .Some(arrow) }], line, arrow + 1) }
+        return Row {
+            shape: .Arm
+            stops: with_tail([Stop { place: .Arrow, word: .Some(arrow) }], line, arrow + 1)
+        }
     }
     if find(line, 0, { word => word == "fn" }) is .Some(at) { return function(line, at) }
     let assign = find(line, 0, { word => is_one_of(word, ASSIGN) })
-    let label  = first_label(line).filter({ index => index < (assign ?? line.words.len()) && index + 1 < line.words.len() })
-    if assign is .None && label is .None { return Row { shape: .Other, stops: with_tail([], line, 0) } }
+    let label  = first_label(line).filter({ index =>
+        index < (assign ?? line.words.len()) && index + 1 < line.words.len()
+    })
+    if assign is .None && label is .None {
+        return Row { shape: .Other, stops: with_tail([], line, 0) }
+    }
     let value = label.map({ move index => index + 1 })
     let rest  = (assign ?? value ?? 0) + 1
-    Row { shape: .Binding, stops: with_tail([Stop { place: .Value, word: value }, Stop { place: .Assign, word: assign }], line, rest) }
+    Row {
+        shape: .Binding
+        stops: with_tail(
+            [Stop { place: .Value, word: value }, Stop { place: .Assign, word: assign }],
+            line,
+            rest
+        )
+    }
 }
 
 /// The name before a type or a value. A later label in a list, such as `a, b: 1`, is not one.
@@ -64,9 +93,16 @@ priv fn function(line: Line, at: u64) -> Row {
     let fails   = find(line, needs ?? at, { word => word == "fails" })
     let assign  = find(line, at, { word => word == "=" })
     // The body is the last pair of braces. The other pairs belong to `needs` and `fails`.
-    let open    = if close is .Some(_) { last_open(line).filter({ index => !is_list(line, index) }) } else { Option<u64>.None }
+    let open    = if close is .Some(_) {
+        last_open(line).filter({ index => !is_list(line, index) })
+    } else {
+        Option<u64>.None
+    }
     Row { shape: .Function, stops: [
-        Stop { place: .Keyword, word: if line.words[0].text.starts_with("@") { .Some(at) } else { .None } }
+        Stop {
+            place: .Keyword
+            word:  if line.words[0].text.starts_with("@") { .Some(at) } else { .None }
+        }
         Stop { place: .Returns, word: returns }
         Stop { place: .Needs,   word: needs   }
         Stop { place: .Fails,   word: fails   }
@@ -87,9 +123,17 @@ priv fn with_tail(move stops: Vec<Stop>, line: Line, from: u64) -> Vec<Stop> {
     for index in from..line.words.len() {
         let word = line.words[index]
         if open == .Some(index) { stops.push(Stop { place: .Open, word: open }) }
-        if close == .Some(index) && open is .Some(start) && start >= from { stops.push(Stop { place: .Close, word: close })       }
-        if word.depth == 0 && word.text == "else"                         { stops.push(Stop { place: .Else, word: .Some(index) }) }
-        if index > 0 && word.depth > 0 && word.text.ends_with(":") && line.words[index - 1].text.ends_with(",") {
+        if close == .Some(index) && open is .Some(start) && start >= from {
+            stops.push(Stop { place: .Close, word: close })
+        }
+        if close is .Some(_) && word.depth == 0 && word.text == "else" {
+            stops.push(Stop { place: .Else, word: .Some(index) })
+        }
+        if index > 0
+            && word.depth > 0
+            && word.text.ends_with(":")
+            && line.words[index - 1].text.ends_with(",")
+        {
             stops.push(Stop { place: .Label(word.text.clone()), word: .Some(index) })
         }
     }
@@ -99,7 +143,11 @@ priv fn with_tail(move stops: Vec<Stop>, line: Line, from: u64) -> Vec<Stop> {
 /// The last word of the code, when it is a brace that the line opened itself.
 priv fn closing_brace(line: Line) -> Option<u64> {
     let count = code_len(line)
-    if count > 1 && line.words[count - 1].text == "}" && line.words[count - 1].depth == 1 { .Some(count - 1) } else { .None }
+    if count > 1 && line.words[count - 1].text == "}" && line.words[count - 1].depth == 1 {
+        .Some(count - 1)
+    } else {
+        .None
+    }
 }
 
 priv fn last_open(line: Line) -> Option<u64> {

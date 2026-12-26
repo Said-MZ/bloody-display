@@ -20,13 +20,17 @@ priv fn format_file(path: str, check: bool) -> bool needs { std.sys.Fs, std.sys.
     try {
         let old = std.sys.Fs.read_text(path)?
         if old.contains("\r") {
-            std.sys.Stdio.eprintln("$path: has Windows line ends (\\r), so the formatter did not change it")
+            std.sys.Stdio.eprintln(
+                "$path: has Windows line ends (\\r), so the formatter did not change it"
+            )
             return false
         }
         let new = format(old)
         if new == old { return true }
         if !same_code(old, new) || format(new) != new {
-            std.sys.Stdio.eprintln("$path: the formatter cannot format this safely, so it did not change the file. Look for an unclosed string")
+            std.sys.Stdio.eprintln(
+                "$path: not changed, because it is not safe. Look for an unclosed string"
+            )
             return false
         }
         if check {

@@ -4,10 +4,14 @@ namespace format
 priv fn words_of(line: str) -> Vec<str> { [word.text.clone() for word in scan(line)[0].words] }
 
 test "a string is one word, also with other strings in it" {
-    assert words_of("a  \"b  $${f(\"c  d\", '}')}  e\"  f") == ["a", "\"b  $${f(\"c  d\", '}')}  e\"", "f"]
-    assert words_of("\"$$$${  \"  c")                       == ["\"$$$${  \"", "c"]
-    assert words_of("r#\"a \"  b\"#  c")                    == ["r#\"a \"  b\"#", "c"]
-    assert words_of("\"a \\\"  b\"  c")                     == ["\"a \\\"  b\"", "c"]
+    assert words_of("a  \"b  $${f(\"c  d\", '}')}  e\"  f") == [
+        "a",
+        "\"b  $${f(\"c  d\", '}')}  e\"",
+        "f"
+    ]
+    assert words_of("\"$$$${  \"  c")    == ["\"$$$${  \"", "c"]
+    assert words_of("r#\"a \"  b\"#  c") == ["r#\"a \"  b\"#", "c"]
+    assert words_of("\"a \\\"  b\"  c")  == ["\"a \\\"  b\"", "c"]
 }
 
 test "a string with more than one line stays in one line of the scan" {

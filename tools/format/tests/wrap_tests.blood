@@ -1,0 +1,65 @@
+/// Lines that are too long, and lines with more than one field.
+namespace format
+
+/// A name that makes a line long.
+priv const LONG: str = "a_name_with_more_than_thirty_letters"
+
+test "a line that fits stays" {
+    let line = "f(${std.text.repeat("a", MAX_WIDTH - 3)})\n"
+    assert format(line) == line
+    assert format("f(${std.text.repeat("a", MAX_WIDTH - 2)})\n").starts_with("f(\n    a")
+}
+
+test "each field gets a line, also when the line is short" {
+    assert format(
+        "A {\n  a: 1, bc: f(2, 3), d\n}\n"
+    ) == "A {\n    a:  1\n    bc: f(2, 3)\n    d\n}\n"
+    assert format("A {\n  a: 1, ..b\n}\n")      == "A {\n    a: 1,\n    ..b\n}\n"
+    assert format("A {\n  a: Map<u8, u8>\n}\n") == "A {\n    a: Map<u8, u8>\n}\n"
+}
+
+test "a long header breaks before needs, and then in its parameters" {
+    let short = format("fn f(a: u8) -> u8 needs { $LONG, $LONG, b } { ")
+    assert short == "fn f(a: u8) -> u8\n    needs { $LONG, $LONG, b }\n{\n"
+    let long = format("fn f(a: $LONG, bc: $LONG, mut d: $LONG) -> u8 { 1 }")
+    assert long == "fn f(\n    a:     $LONG\n    bc:    $LONG\n    mut d: $LONG\n) -> u8 {\n    1\n}\n"
+    let native = format("@a(\"b c\") fn f(a: $LONG, b: $LONG) -> u8;")
+    assert native == "@a(\"b c\")\nfn f(a: $LONG, b: $LONG) -> u8;\n"
+}
+
+test "a long condition breaks before each operator" {
+    let text = format("if $LONG || $LONG == 1 || $LONG && b { c }")
+    assert text == "if $LONG\n    || $LONG == 1\n    || $LONG\n    && b\n{\n    c\n}\n"
+}
+
+test "all blocks of an if open together" {
+    let text = format("let a = if $LONG { $LONG } else { $LONG }")
+    assert text == "let a = if $LONG {\n    $LONG\n} else {\n    $LONG\n}\n"
+}
+
+test "arms get one line each" {
+    let text = format("let a = match $LONG { .Some(b) => $LONG, .None => $LONG }")
+    assert text == "let a = match $LONG {\n    .Some(b) => $LONG\n    .None    => $LONG\n}\n"
+}
+
+test "arguments get one line each, and a closure at the end stays with its call" {
+    assert format("f($LONG, $LONG, $LONG)") == "f(\n    $LONG,\n    $LONG,\n    $LONG\n)\n"
+    let text = format("f($LONG, { mut a => $LONG($LONG) })")
+    assert text == "f($LONG, { mut a =>\n    $LONG($LONG)\n})\n"
+}
+
+test "a list of short values fills its lines" {
+    let text = format("[$LONG, $LONG, $LONG]")
+    assert text == "[\n    $LONG, $LONG,\n    $LONG\n]\n"
+}
+
+test "commas and brackets in a string break nothing" {
+    let line = "f(\"$LONG, $LONG, $LONG { a: 1, b: 2 }\")\n"
+    assert format(line) == "f(\n    \"$LONG, $LONG, $LONG { a: 1, b: 2 }\"\n)\n"
+}
+
+test "columns never make a line too long" {
+    let value = std.text.repeat("b", MAX_WIDTH - 10)
+    let text  = "let a = $value\nlet long_name = 1\n"
+    assert format(text) == text
+}

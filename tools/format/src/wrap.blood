@@ -1,0 +1,322 @@
+/// Breaks a line that is too long, and a line with more than one field.
+/// Each call makes one kind of break.
+namespace format
+
+pub const MAX_WIDTH:  u64      = 100
+/// The depth of a byte in a string.
+priv const IN_TEXT:   i64      = -1
+priv const LOGIC:     [str; 2] = ["&&", "||"]
+priv const BLOCKS:    [str; 7] = ["if", "else", "for", "while", "match", "try", "catch"]
+/// Lines with one of these can have a comma and a colon, but no fields.
+priv const NO_FIELDS: [str; 7] = ["let", "for", "fn", "layer", "struct", "enum", "service"]
+
+/// A line of code without its indent.
+priv struct Code {
+    text:   str
+    bytes:  Vec<u8>
+    /// The number of open brackets at each byte. A bracket has the depth of the code around it.
+    depths: Vec<i64>
+    indent: u64
+}
+
+/// The bytes of an opening bracket and its closing one.
+@derive(Copy, Eq)
+priv struct Group { open: u64, close: u64 }
+
+/// The new lines with their indent, or `None` when the line stays.
+pub fn wrap(placed: Placed) -> Option<Vec<str>> {
+    if placed.line.words.is_empty()
+        || has_line_break(placed)
+        || comment_of(placed.line) is .Some(_)
+    {
+        return .None
+    }
+    let all   = Code.new(std.text.trim(placed.render()), placed.indent).break_once() ?? []
+    // Two lines or more, because a break that moves no code would never end.
+    let lines = [line.clone() for line in all if std.text.trim(line) != ""]
+    if lines.len() > 1 { .Some(lines) } else { .None }
+}
+
+/// The first kind of break that this line can have. A line of the result can be empty.
+priv fn Code.break_once(code: Code) -> Option<Vec<str>> {
+    if code.has_fields() { return .Some(code.items(0, code.bytes.len(), 0)) }
+    if code.indent + std.text.char_count(code.text) <= MAX_WIDTH    { return .None               }
+    if code.has_word(["fn", "layer"])                               { return code.break_header() }
+    if code.break_blocks()                          is .Some(lines) { return .Some(lines)        }
+    if code.signs(",", 0, code.bytes.len(), 0).len() > 0 && !code.has_word(NO_FIELDS) {
+        return .Some(code.fill(0, code.bytes.len(), 0))
+    }
+    let operators = code.words(LOGIC)
+    if !operators.is_empty() { return .Some(code.cut_header(operators)) }
+    code.break_last_group()
+}
+
+priv fn Code.new(text: str, indent: u64) -> Code {
+    let source           = Source { text: text.clone(), bytes: std.bytes.of_str(text) }
+    let depths: Vec<i64> = []
+    let depth:  i64      = 0
+    let at:     u64      = 0
+    while at < source.bytes.len() {
+        let end = source.piece_end(at)
+        // The first closing brackets belong to an earlier line.
+        if closes(source.bytes, at) && depth > 0 { depth -= 1 }
+        depths.push(if end == at + 1 { depth } else { IN_TEXT })
+        for _ in at + 1..end { depths.push(IN_TEXT) }
+        if end == at + 1 && opens_at(source.bytes, at) { depth += 1 }
+        at = end
+    }
+    Code { text: text.clone(), bytes: source.bytes, depths, indent }
+}
+
+/// The sign `<` without spaces opens a list of types.
+priv fn opens_at(bytes: Vec<u8>, at: u64) -> bool {
+    is_open(bytes[at]) || (bytes[at] == '<' && at > 0 && is_name(bytes[at - 1]))
+}
+
+priv fn closes(bytes: Vec<u8>, at: u64) -> bool {
+    if bytes[at] == '>' {
+        return at > 0 && bytes[at - 1] != ' ' && bytes[at - 1] != '-' && bytes[at - 1] != '='
+    }
+    is_bracket(bytes[at]) && !is_open(bytes[at])
+}
+
+/// The places of these words outside all brackets.
+priv fn Code.words(code: Code, words: [str]) -> Vec<u64> {
+    [
+        at for at in 0..code.bytes.len() if code.depths[at] == 0
+            && words.any({ word => code.is_word(at, word) })
+    ]
+}
+
+priv fn Code.has_word(code: Code, words: [str]) -> bool { !code.words(words).is_empty() }
+
+priv fn Code.is_word(code: Code, at: u64, word: str) -> bool {
+    let end = at + word.len()
+    std.text.matches_at(code.text, at, word)
+        && (at == 0 || code.bytes[at - 1] == ' ')
+        && (end == code.bytes.len() || code.bytes[end] == ' ')
+}
+
+/// The places of a sign on one depth.
+priv fn Code.signs(code: Code, sign: str, start: u64, end: u64, depth: i64) -> Vec<u64> {
+    [
+        at for at in start..end if code.depths[at] == depth
+            && std.text.matches_at(code.text, at, sign)
+    ]
+}
+
+priv fn Code.has_labels(code: Code, start: u64, end: u64, depth: i64) -> bool {
+    for at in start + 1..end {
+        if code.depths[at] == depth && code.bytes[at] == ':' && is_name(code.bytes[at - 1]) {
+            return true
+        }
+    }
+    false
+}
+
+/// True for two or more fields or parameters on a line of their own.
+priv fn Code.has_fields(code: Code) -> bool {
+    let end    = code.bytes.len()
+    let commas = code.signs(",", 0, end, 0)
+    if commas.is_empty() || commas[0] + 1 == end || code.has_word(NO_FIELDS) { return false }
+    code.has_labels(0, end, 0)
+}
+
+/// The groups outside all brackets that have something in them.
+priv fn Code.groups(code: Code, start: u64, end: u64, depth: i64) -> Vec<Group> {
+    let groups: Vec<Group>  = []
+    let open:   Option<u64> = .None
+    for at in start..end {
+        if code.depths[at] != depth || !is_bracket(code.bytes[at]) { continue }
+        if is_open(code.bytes[at]) {
+            open = .Some(at)
+        } else if open is .Some(from) {
+            if std.text.trim(code.text[from + 1..at]) != "" {
+                groups.push(Group { open: from, close: at })
+            }
+            open = .None
+        }
+    }
+    groups
+}
+
+priv fn Code.part(code: Code, start: u64, end: u64, steps: u64) -> str {
+    "${std.text.repeat(" ", code.indent + steps * STEP)}${std.text.trim(code.text[start..end])}"
+}
+
+/// Cuts the line before each of these places. The new lines continue the first one.
+///
+priv fn Code.cut(code: Code, places: Vec<u64>) -> Vec<str> {
+    let lines: Vec<str> = []
+    let start: u64      = 0
+    for place in places {
+        lines.push(code.part(start, place, if start == 0 { 0 } else { 1 }))
+        start = place
+    }
+    lines.push(code.part(start, code.bytes.len(), if start == 0 { 0 } else { 1 }))
+    lines
+}
+
+/// Like `cut`, but the brace at the end of the line gets a line of its own.
+priv fn Code.cut_header(code: Code, places: Vec<u64>) -> Vec<str> {
+    let last = code.bytes.len() - 1
+    if code.bytes[last] != '{' { return code.cut(places) }
+    let lines = Code.new(std.text.trim(code.text[0..last]), code.indent).cut(places)
+    lines.push(code.part(last, last + 1, 0))
+    lines
+}
+
+/// First the attribute, then the body, then `needs` and `fails`, then the parameters.
+priv fn Code.break_header(code: Code) -> Option<Vec<str>> {
+    if code.text.starts_with("@") {
+        let end = code.signs(" ", 0, code.bytes.len(), 0)[0]
+        return .Some([code.part(0, end, 0), code.part(end, code.bytes.len(), 0)])
+    }
+    let effects = code.words(["needs", "fails"])
+    let groups  = code.groups(0, code.bytes.len(), 0)
+    let bodies  = [
+        group for group in groups if code.bytes[group.open] == '{' && !code.is_list(group)
+    ]
+    if !bodies.is_empty()  { return .Some(code.expand(bodies))      }
+    if !effects.is_empty() { return .Some(code.cut_header(effects)) }
+    let parameters = groups.find({ group => code.bytes[group.open] == '(' })
+    parameters.map({ move group => code.expand([group]) })
+}
+
+/// True for the names after `needs`, `fails` and `provide`.
+priv fn Code.is_list(code: Code, group: Group) -> bool {
+    let before = std.text.trim_end(code.text[0..group.open])
+    before.ends_with("needs") || before.ends_with("fails") || before.ends_with("provide")
+}
+
+/// Opens all blocks of the line, so that `if` and `else` look the same.
+priv fn Code.break_blocks(code: Code) -> Option<Vec<str>> {
+    let keywords = code.words(BLOCKS)
+    if keywords.is_empty() { return .None }
+    let blocks = [
+        group for group in code.groups(0, code.bytes.len(), 0) if group.open > keywords[0]
+            && code.bytes[group.open] == '{'
+    ]
+    if blocks.is_empty() { .None } else { .Some(code.expand(blocks)) }
+}
+
+/// Goes into the last value of a call when that value is the only one, or a closure.
+priv fn Code.break_last_group(code: Code) -> Option<Vec<str>> {
+    let groups = code.groups(0, code.bytes.len(), 0)
+    if groups.is_empty() { return .None }
+    let depth: i64 = 0
+    let found      = groups[groups.len() - 1]
+    loop {
+        let inner = code.groups(found.open + 1, found.close, depth + 1)
+        if inner.is_empty() { break }
+        let next       = inner[inner.len() - 1]
+        let commas     = code.signs(",", found.open + 1, found.close, depth + 1)
+        let is_only    = commas.is_empty() && code.bytes[found.open] == '('
+        let is_closure = code.bytes[next.open] == '{'
+            && !commas.is_empty()
+            && commas[commas.len() - 1] + 2 == next.open
+        if next.close + 1 != found.close || !(is_only || is_closure) { break }
+        found  = next
+        depth += 1
+    }
+    .Some(code.expand([found]))
+}
+
+/// Puts the inside of each group on lines of its own.
+priv fn Code.expand(code: Code, groups: Vec<Group>) -> Vec<str> {
+    let lines: Vec<str> = []
+    let start: u64      = 0
+    for group in groups {
+        let depth = code.depths[group.open] + 1
+        let from  = code.closure_start(group, depth)
+        lines.push(code.part(start, from, 0))
+        let inside = if code.is_filled(group, depth) {
+            code.fill(from, group.close, depth)
+        } else {
+            code.items(from, group.close, depth)
+        }
+        for line in inside { lines.push("${std.text.repeat(" ", STEP)}$line") }
+        start = group.close
+    }
+    lines.push(code.part(start, code.bytes.len(), 0))
+    lines
+}
+
+/// The byte after the parameters of a closure, or after the bracket when the group is something
+/// else.
+priv fn Code.closure_start(code: Code, group: Group, depth: i64) -> u64 {
+    if code.bytes[group.open] != '{' || code.has_arms(group) { return group.open + 1 }
+    let arrows = code.signs("=>", group.open + 1, group.close, depth)
+    if !arrows.is_empty() { return arrows[0] + 2 }
+    group.open + 1
+}
+
+/// True for the braces of `match` and `catch`.
+priv fn Code.has_arms(code: Code, group: Group) -> bool {
+    let depth = code.depths[group.open]
+    let word  = group.open
+    // Goes back to the last keyword on the same depth.
+    while word > 0 {
+        word -= 1
+        if code.depths[word] >= 0 && code.depths[word] < depth { return false }
+        if code.depths[word] == depth && is_bracket(code.bytes[word]) && code.bytes[word] == '}' {
+            return false
+        }
+        let is_start = word == 0 || !is_name(code.bytes[word - 1])
+        if is_start
+            && code.depths[word] == depth
+            && (code.starts_word(word, "match") || code.starts_word(word, "catch"))
+        {
+            return true
+        }
+    }
+    false
+}
+
+priv fn Code.starts_word(code: Code, at: u64, word: str) -> bool {
+    std.text.matches_at(code.text, at, word) && code.bytes[at + word.len()] == ' '
+}
+
+/// A list of short values fills its lines.
+/// Fields, parameters, arms and arguments get one line each.
+priv fn Code.is_filled(code: Code, group: Group, depth: i64) -> bool {
+    if code.bytes[group.open] == '(' || code.has_labels(group.open + 1, group.close, depth) {
+        return false
+    }
+    !code.text[group.open + 1..group.close].contains("{") && !code.has_arms(group)
+}
+
+/// One line for each part between commas. A comma goes away when the next line starts a new field.
+priv fn Code.items(code: Code, start: u64, end: u64, depth: i64) -> Vec<str> {
+    let has_labels      = code.has_labels(start, end, depth)
+    let has_arms        = !code.signs("=>", start, end, depth).is_empty()
+    let lines: Vec<str> = []
+    let from            = start
+    for comma in code.signs(",", start, end, depth) {
+        let next     = std.text.trim_start(code.text[comma + 1..end])
+        let is_named = next != "" && (is_name(next.byte(0)) || next.starts_with("@"))
+        let is_free  = std.text.trim(code.text[from..comma]) != ""
+            && (has_labels && is_named || has_arms && next != "")
+        lines.push(code.part(from, if is_free { comma } else { comma + 1 }, 0))
+        from = comma + 1
+    }
+    if std.text.trim(code.text[from..end]) != "" { lines.push(code.part(from, end, 0)) }
+    lines
+}
+
+/// Puts as many parts on each line as it can hold.
+priv fn Code.fill(code: Code, start: u64, end: u64, depth: i64) -> Vec<str> {
+    let lines: Vec<str> = []
+    // The lines of a group get one more step.
+    let room            = MAX_WIDTH - if depth > 0 { STEP } else { 0 }
+    for item in move code.items(start, end, depth) {
+        let last   = lines.len().saturating_sub(1)
+        let joined = if lines.is_empty() { "" } else { "${lines[last]} ${std.text.trim(item)}" }
+        if joined != "" && std.text.char_count(joined) <= room {
+            lines[last] = joined
+        } else {
+            lines.push(item)
+        }
+    }
+    lines
+}
