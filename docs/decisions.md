@@ -19,4 +19,5 @@ The implementer decided the rest. The least certain is first.
 | The app does not control built-in brightness | macOS already does it | Sync between displays arrives |
 | No on-screen bar for the keys | The picture, the sound and most monitors show the change | A monitor shows nothing |
 | Questions use `CFUserNotificationDisplayAlert` | It has a time limit, and macOS draws it | We need a countdown |
+| Our own `Owned` type marks objects to release, not `Retained` from Blood's `objc` package | Its owner works only with its own object types, so each native function would change | The package accepts other handle types |
 | Private functions link at build time | It is the way that Blood declares native functions. The app does not start if macOS removes one | macOS removes one |

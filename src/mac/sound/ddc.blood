@@ -15,7 +15,7 @@ priv const ANSWER_START: u8 = 0x50
 
 priv fn read_monitor_volume(port: u64) -> Option<bloody.core.Reading> needs { Kernel, Cocoa, std.sys.Clock } {
     let .Some(link) = open(port) else { return .None }
-    defer Kernel.release(link)
+    defer link.release()
     // After a write, the first answers can be empty.
     for _ in 0..READ_ATTEMPTS {
         if send(link, volume_question()) != 0 { continue }
@@ -29,14 +29,14 @@ priv fn read_monitor_volume(port: u64) -> Option<bloody.core.Reading> needs { Ke
 
 priv fn write_monitor_volume(port: u64, value: u32) needs { Kernel, Cocoa, std.sys.Clock } fails { bloody.core.Refused } {
     let .Some(link) = open(port) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
-    defer Kernel.release(link)
+    defer link.release()
     // Monitors can miss one command, so one of two is enough.
     let first = send(link, volume_command(value))
     let second = send(link, volume_command(value))
     if first != 0 { accept(second)? }
 }
 
-priv fn send(link: Obj, packet: Vec<u8>) -> i32 needs { Kernel, std.sys.Clock } {
+priv fn send(link: Owned, packet: Vec<u8>) -> i32 needs { Kernel, std.sys.Clock } {
     std.sys.Clock.sleep(WRITE_WAIT)
     Kernel.write_monitor(link, MONITOR, HOST, packet, packet.len().to_u32())
 }

@@ -9,9 +9,9 @@ priv const LINK_NOT_FOUND: i32 = -536870160
 pub layer VideoLink: bloody.core.ScreenLink needs { Kernel, Cocoa } {
     fn port(id: u32) -> Option<u64> {
         let .Some(info) = Kernel.display_info(id) else { return .None }
-        defer Kernel.release(info)
+        defer info.release()
         with_pool() {
-            match Cocoa.value_for(info, text("IODisplayLocation")) {
+            match Cocoa.value_for(info.as_obj(), text("IODisplayLocation")) {
                 .Some(path) => external_port(text_of(path))
                 .None => Option<u64>.None
             }
@@ -20,11 +20,12 @@ pub layer VideoLink: bloody.core.ScreenLink needs { Kernel, Cocoa } {
 
     fn current(port: u64) -> Option<bloody.core.ScreenData> {
         let .Some(link) = open(port) else { return .None }
-        defer Kernel.release(link)
+        defer link.release()
         let copied: Option<Obj> = .None
         if Kernel.copy_screen_data(link, mut copied) != 0 { return .None }
-        let .Some(data) = copied else { return .None }
-        defer Kernel.release(data)
+        let .Some(out) = copied else { return .None }
+        let data = Owned.from_out(out)
+        defer data.release()
         let length = Kernel.data_length(data)
         let bytes: Vec<u8> = Vec.filled<u8>(length.to_u64(), 0)
         Kernel.data_bytes(data, ByteRange { start: 0, length }, mut bytes)
@@ -34,8 +35,8 @@ pub layer VideoLink: bloody.core.ScreenLink needs { Kernel, Cocoa } {
     fn override_with(port: u64, data: bloody.core.ScreenData) fails { bloody.core.Refused } {
         let bytes = data.bytes()
         let .Some(copy) = Kernel.make_data(.None, bytes, bytes.len().to_i64()) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
-        defer Kernel.release(copy)
-        set(port, OVERRIDE, .Some(copy))?
+        defer copy.release()
+        set(port, OVERRIDE, .Some(copy.as_obj()))?
     }
 
     fn restore_factory(port: u64) fails { bloody.core.Refused } { set(port, FACTORY, .None)? }
@@ -43,12 +44,11 @@ pub layer VideoLink: bloody.core.ScreenLink needs { Kernel, Cocoa } {
 
 priv fn set(port: u64, mode: u32, data: Option<Obj>) needs { Kernel, Cocoa } fails { bloody.core.Refused } {
     let .Some(link) = open(port) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
-    defer Kernel.release(link)
+    defer link.release()
     accept(Kernel.set_screen_data(link, mode, data))?
 }
 
-/// The caller releases the result.
-priv fn open(port: u64) -> Option<Obj> needs { Kernel, Cocoa } {
+priv fn open(port: u64) -> Option<Owned> needs { Kernel, Cocoa } {
     let iterator: u32 = 0
     if Kernel.find_services(0, Kernel.matching(c"DCPAVServiceProxy"), mut iterator) != 0 { return .None }
     defer { let _ = Kernel.close(iterator) }
@@ -57,8 +57,8 @@ priv fn open(port: u64) -> Option<Obj> needs { Kernel, Cocoa } {
         if entry == 0 { return .None }
         defer { let _ = Kernel.close(entry) }
         let .Some(path) = Kernel.path_of(entry, c"IOService") else { continue }
-        defer Kernel.release(path)
-        let found = with_pool() { external_port(text_of(path)) }
+        defer path.release()
+        let found = with_pool() { external_port(text_of(path.as_obj())) }
         if found == .Some(port) { return Kernel.open_link(.None, entry) }
     }
 }

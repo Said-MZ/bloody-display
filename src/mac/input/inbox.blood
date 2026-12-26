@@ -46,7 +46,7 @@ priv const APPLICATION_DEFINED: u64 = 15
 /// The object that macOS calls. It lives until the app ends.
 pub fn make_receiver() -> Obj needs { Cocoa, Callbacks } {
     // macOS refuses a second class with the same name, and the app calls this once.
-    let .Some(class) = Cocoa.make_class(Cocoa.object_class(), c"BloodyReceiver", 0) else { return Cocoa.make(Cocoa.object_class()) }
+    let .Some(class) = Cocoa.make_class(Cocoa.object_class(), c"BloodyReceiver", 0) else { return Cocoa.make(Cocoa.object_class()).keep_until_exit() }
     let _ = Cocoa.add_method(class, menu_action(), Callbacks.on_menu(), c"v@:@")
     let _ = Cocoa.add_method(class, screens_action(), Callbacks.on_screens(), c"v@:@")
     let _ = Cocoa.add_method(class, wake_action(), Callbacks.on_wake(), c"v@:@")
@@ -55,7 +55,7 @@ pub fn make_receiver() -> Obj needs { Cocoa, Callbacks } {
     let _ = Cocoa.add_method(class, volume_action(), Callbacks.on_volume(), c"v@:@")
     let _ = Cocoa.add_method(class, Cocoa.selector(c"menuWillOpen:"), Callbacks.on_open(), c"v@:@")
     Cocoa.register_class(class)
-    Cocoa.make_instance(class, std.mem.size_of<Inbox>())
+    Cocoa.make_instance(class, std.mem.size_of<Inbox>()).keep_until_exit()
 }
 
 pub fn menu_action() -> Selector needs { Cocoa } { Cocoa.selector(c"bloodyMenu:") }

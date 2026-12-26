@@ -24,9 +24,10 @@ pub layer MonitorSpeaker: bloody.core.Speaker needs { Audio, Kernel, Cocoa, std.
         let copied: Option<Obj> = .None
         size = 8
         if Audio.read_object(id, OUTPUT_NAME, 0, .None, mut size, mut copied) != 0 { return .None }
-        let .Some(name) = copied else { return .None }
-        defer Kernel.release(name)
-        with_pool() { .Some(text_of(name)) }
+        let .Some(out) = copied else { return .None }
+        let name = Owned.from_out(out)
+        defer name.release()
+        with_pool() { .Some(text_of(name.as_obj())) }
     }
 
     fn read_volume(port: u64) -> Option<bloody.core.Reading> { read_monitor_volume(port) }
