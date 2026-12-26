@@ -4,24 +4,24 @@ namespace bloody.core
 /// What the app remembers about one monitor.
 @derive(Eq, std.Json)
 pub struct Saved {
-    pub monitor: str
-    pub brightness: u32
+    pub monitor:     str
+    pub brightness:  u32
     /// Screen data as hexadecimal text, or empty.
     pub screen_data: str
     /// True only after the user confirmed that the saved data gives a good picture.
-    pub automatic: bool
+    pub automatic:   bool
 }
 
 pub struct Settings {
-    priv saved: Vec<Saved>
+    priv saved:            Vec<Saved>
     /// False when a file exists but the app cannot read it. A save would destroy it.
-    priv can_save: bool
+    priv can_save:         bool
     /// One message is enough: a held key saves many times.
     priv told_save_failed: bool
 }
 
 pub fn Settings.load() -> Settings needs { SettingsFile, Dialog } {
-    let loaded = SettingsFile.load()
+    let loaded   = SettingsFile.load()
     let can_save = loaded is .Some(_)
     if !can_save { Dialog.tell("The app cannot read its settings, so it does not save changes.") }
     Settings { saved: loaded ?? [], can_save, told_save_failed: false }
@@ -35,7 +35,7 @@ pub fn Settings.get(s: Settings, monitor: Monitor) -> Saved {
 pub fn Settings.put(mut s: Settings, move one: Saved) needs { SettingsFile, Dialog } {
     match s.saved.find_index({ old => old.monitor == one.monitor }) {
         .Some(i) => { s.saved[i] = one }
-        .None => s.saved.push(one)
+        .None    => s.saved.push(one)
     }
     if !s.can_save || SettingsFile.save(s.saved) || s.told_save_failed { return }
     s.told_save_failed = true

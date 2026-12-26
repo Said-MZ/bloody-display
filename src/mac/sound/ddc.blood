@@ -2,16 +2,16 @@
 namespace bloody.mac
 
 /// The packets, addresses and waits follow the source of m1ddc and MonitorControl.
-priv const MONITOR: u32 = 0x37
-priv const HOST: u32 = 0x51
-priv const VOLUME_CODE: u8 = 0x62
-priv const WRITE_WAIT: std.time.Duration = std.time.millis(10)
-priv const READ_WAIT: std.time.Duration = std.time.millis(50)
-priv const READ_ATTEMPTS: u32 = 5
-priv const ANSWER_BYTES: u64 = 11
+priv const MONITOR:       u32               = 0x37
+priv const HOST:          u32               = 0x51
+priv const VOLUME_CODE:   u8                = 0x62
+priv const WRITE_WAIT:    std.time.Duration = std.time.millis(10)
+priv const READ_WAIT:     std.time.Duration = std.time.millis(50)
+priv const READ_ATTEMPTS: u32               = 5
+priv const ANSWER_BYTES:  u64               = 11
 /// The start values of the checksums: the write address and the host address, and the virtual host address `0x50`.
-priv const COMMAND_START: u8 = 0x6E ^ 0x51
-priv const ANSWER_START: u8 = 0x50
+priv const COMMAND_START: u8                = 0x6E ^ 0x51
+priv const ANSWER_START:  u8                = 0x50
 
 priv fn read_monitor_volume(port: u64) -> Option<bloody.core.Reading> needs { Kernel, Cocoa, std.sys.Clock } {
     let .Some(link) = open(port) else { return .None }
@@ -31,7 +31,7 @@ priv fn write_monitor_volume(port: u64, value: u32) needs { Kernel, Cocoa, std.s
     let .Some(link) = open(port) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
     defer link.release()
     // Monitors can miss one command, so one of two is enough.
-    let first = send(link, volume_command(value))
+    let first  = send(link, volume_command(value))
     let second = send(link, volume_command(value))
     if first != 0 { accept(second)? }
 }

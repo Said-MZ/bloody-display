@@ -22,11 +22,11 @@ pub service Screens {
 
 /// The video connection of an external display. A port stays valid when macOS drops the display.
 pub service ScreenLink {
-    fn port(id: u32) -> Option<u64>;
+    fn port(id: u32)      -> Option<u64>;
     /// The data that macOS uses now. This is the override when one is active.
     fn current(port: u64) -> Option<ScreenData>;
     fn override_with(port: u64, data: ScreenData) fails { Refused };
-    fn restore_factory(port: u64) fails { Refused };
+    fn restore_factory(port: u64)                 fails { Refused };
 }
 
 /// The color tables of the graphics hardware.
@@ -40,7 +40,7 @@ pub service ColorTables {
 
 pub service SettingsFile {
     /// `None` when a file exists but the app can neither read it nor move it. A save would destroy it.
-    fn load() -> Option<Vec<Saved>>;
+    fn load()                -> Option<Vec<Saved>>;
     /// False when the file could not be written.
     fn save(all: Vec<Saved>) -> bool;
 }
@@ -55,7 +55,7 @@ pub service Dialog {
 /// The audio output, and the volume inside the monitor.
 pub service Speaker {
     /// The name of the current audio output. `None` when macOS can control its volume.
-    fn output() -> Option<str>;
+    fn output()               -> Option<str>;
     /// `None` when the monitor gives no valid answer.
     fn read_volume(port: u64) -> Option<Reading>;
     /// Success means only that the Mac sent the command.

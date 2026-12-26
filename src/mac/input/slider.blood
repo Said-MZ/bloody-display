@@ -7,17 +7,17 @@ namespace bloody.mac
 
 /// `NSViewWidthSizable` in `NSView.h`.
 priv const WIDTH_SIZABLE: u64 = 2
-priv const HEIGHT: f64 = 28.0
+priv const HEIGHT:        f64 = 28.0
 
 pub struct SliderSpec {
-    pub name: str
+    pub name:   str
     /// The name of an SF Symbol.
     pub symbol: str
     /// The display ID or the port. The callback gets it as the tag.
     pub target: i64
-    pub value: u32
-    pub min: u32
-    pub max: u32
+    pub value:  u32
+    pub min:    u32
+    pub max:    u32
     pub action: Selector
 }
 
@@ -46,7 +46,7 @@ pub fn make_slider(item: Obj, spec: SliderSpec, receiver: Obj) -> Obj needs { Co
 pub fn slider_value(slider: Obj) -> u32 needs { Cocoa } { (Cocoa.double_value(slider) + 0.5).to_u32() }
 
 pub fn brightness_action() -> Selector needs { Cocoa } { Cocoa.selector(c"bloodyBrightness:") }
-pub fn volume_action() -> Selector needs { Cocoa } { Cocoa.selector(c"bloodyVolume:") }
+pub fn volume_action()     -> Selector needs { Cocoa } { Cocoa.selector(c"bloodyVolume:")     }
 
 priv fn remember(slider: Obj, value: u32) needs { Cocoa } {
     Cocoa.set_represented(Cocoa.cell(slider), Cocoa.u32_number(Cocoa.number_class(), value))
@@ -65,10 +65,10 @@ priv fn moved(slider: Obj) -> Option<(u32, u32)> needs { Cocoa } {
 @c_fn("bloody_on_brightness")
 pub fn on_brightness(this: Obj, _cmd: Selector, sender: Option<Obj>) {
     provide { Cocoa, Quartz, std.Unsafe } {
-        let .Some(slider) = sender else { return }
+        let .Some(slider)     = sender        else { return }
         let .Some((old, new)) = moved(slider) else { return }
-        let id = Cocoa.tag(slider).to_u32()
-        let factor = new.to_f32() / old.to_f32()
+        let id                = Cocoa.tag(slider).to_u32()
+        let factor            = new.to_f32() / old.to_f32()
         write_tables(id, [v * factor for v in read_tables(id)])
         post(Cocoa.extra_bytes(this)) { mut i => i.slid = true }
     }
@@ -77,10 +77,10 @@ pub fn on_brightness(this: Obj, _cmd: Selector, sender: Option<Obj>) {
 @c_fn("bloody_on_volume")
 pub fn on_volume(this: Obj, _cmd: Selector, sender: Option<Obj>) {
     provide { Cocoa, Kernel, std.Unsafe, std.sys.Clock.Live } {
-        let .Some(slider) = sender else { return }
+        let .Some(slider)   = sender        else { return }
         let .Some((_, new)) = moved(slider) else { return }
         // The app sends the last value again when the menu closes, and reports a failure then.
-        let _ = try {
+        let _               = try {
             write_monitor_volume(Cocoa.tag(slider).to_u64(), new)?
             true
         } catch { bloody.core.Refused { .. } => false }

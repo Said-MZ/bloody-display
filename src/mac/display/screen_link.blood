@@ -1,8 +1,8 @@
 /// Tells macOS to use other screen data for a connection. It never writes to the monitor itself.
 namespace bloody.mac
 
-priv const FACTORY: u32 = 0
-priv const OVERRIDE: u32 = 2
+priv const FACTORY:        u32 = 0
+priv const OVERRIDE:       u32 = 2
 /// `kIOReturnNotFound` in `IOReturn.h`.
 priv const LINK_NOT_FOUND: i32 = -536870160
 
@@ -13,7 +13,7 @@ pub layer VideoLink: bloody.core.ScreenLink needs { Kernel, Cocoa } {
         with_pool() {
             match Cocoa.value_for(info.as_obj(), text("IODisplayLocation")) {
                 .Some(path) => external_port(text_of(path))
-                .None => Option<u64>.None
+                .None       => Option<u64>.None
             }
         }
     }
@@ -24,16 +24,16 @@ pub layer VideoLink: bloody.core.ScreenLink needs { Kernel, Cocoa } {
         let copied: Option<Obj> = .None
         if Kernel.copy_screen_data(link, mut copied) != 0 { return .None }
         let .Some(out) = copied else { return .None }
-        let data = Owned.from_out(out)
+        let data       = Owned.from_out(out)
         defer data.release()
-        let length = Kernel.data_length(data)
+        let length         = Kernel.data_length(data)
         let bytes: Vec<u8> = Vec.filled<u8>(length.to_u64(), 0)
         Kernel.data_bytes(data, ByteRange { start: 0, length }, mut bytes)
         bloody.core.ScreenData.parse(bytes)
     }
 
     fn override_with(port: u64, data: bloody.core.ScreenData) fails { bloody.core.Refused } {
-        let bytes = data.bytes()
+        let bytes       = data.bytes()
         let .Some(copy) = Kernel.make_data(.None, bytes, bytes.len().to_i64()) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
         defer copy.release()
         set(port, OVERRIDE, .Some(copy.as_obj()))?

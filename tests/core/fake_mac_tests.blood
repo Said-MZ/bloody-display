@@ -1,34 +1,34 @@
 /// A fake Mac for the tests, with one external display (id 2) and one built-in display (id 1).
 namespace bloody.core
 
-const WIDE: Mode = Mode { width: 2560, height: 1080, pixel_width: 5120, pixel_height: 2160, hz: 100 }
-const SLOW: Mode = Mode { width: 2560, height: 1080, pixel_width: 5120, pixel_height: 2160, hz: 60 }
-const SMALL: Mode = Mode { width: 1920, height: 1080, pixel_width: 1920, pixel_height: 1080, hz: 100 }
-const LG: Monitor = Monitor { vendor: 0x1E6D, model: 0x5BF7, serial: 7 }
+const WIDE:  Mode    = Mode    { width: 2560, height: 1080, pixel_width: 5120, pixel_height: 2160, hz: 100 }
+const SLOW:  Mode    = Mode    { width: 2560, height: 1080, pixel_width: 5120, pixel_height: 2160, hz: 60  }
+const SMALL: Mode    = Mode    { width: 1920, height: 1080, pixel_width: 1920, pixel_height: 1080, hz: 100 }
+const LG:    Monitor = Monitor { vendor: 0x1E6D, model: 0x5BF7, serial: 7 }
 
 struct World {
-    connected: bool = true
-    refuses: bool = false
-    ignores_override: bool = false
-    answer: bool = true
-    mode: Mode = WIDE
-    permanent: Option<Mode> = .None
-    active: Option<ScreenData> = .None
-    applied: u64 = 0
-    level: f32 = 1.0
-    resets: u64 = 0
-    questions: u64 = 0
-    messages: u64 = 0
-    file: Vec<Saved> = []
-    unreadable: bool = false
+    connected:        bool               = true
+    refuses:          bool               = false
+    ignores_override: bool               = false
+    answer:           bool               = true
+    mode:             Mode               = WIDE
+    permanent:        Option<Mode>       = .None
+    active:           Option<ScreenData> = .None
+    applied:          u64                = 0
+    level:            f32                = 1.0
+    resets:           u64                = 0
+    questions:        u64                = 0
+    messages:         u64                = 0
+    file:             Vec<Saved>         = []
+    unreadable:       bool               = false
     /// A second external display with ID 3.
-    second: Option<Monitor> = .None
+    second:           Option<Monitor>    = .None
     /// The second display always has the data of variant 9.
-    second_works: bool = false
-    lost_by_trial: bool = false
-    changed_id: u32 = 0
-    ended_trials: u64 = 0
-    restored: Vec<u64> = []
+    second_works:     bool               = false
+    lost_by_trial:    bool               = false
+    changed_id:       u32                = 0
+    ended_trials:     u64                = 0
+    restored:         Vec<u64>           = []
 }
 
 /// The controls of the fake Mac.
@@ -43,9 +43,9 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
     fn change(f: fn(mut World) -> ()) { std.sync.Shared.with_mutex(state, { mut w: World => f(mut w) }) }
     fn world() -> World {
         std.sync.Shared.with_mutex(state, { (mut w: World) -> World => World {
-            connected: w.connected, refuses: w.refuses, ignores_override: w.ignores_override, answer: w.answer
-            mode: w.mode, permanent: w.permanent, active: w.active.clone(), applied: w.applied, level: w.level
-            resets: w.resets, questions: w.questions, messages: w.messages, file: w.file.clone(), unreadable: w.unreadable, second: w.second, second_works: w.second_works
+            connected:     w.connected, refuses: w.refuses, ignores_override: w.ignores_override, answer: w.answer
+            mode:          w.mode, permanent: w.permanent, active: w.active.clone(), applied: w.applied, level: w.level
+            resets:        w.resets, questions: w.questions, messages: w.messages, file: w.file.clone(), unreadable: w.unreadable, second: w.second, second_works: w.second_works
             lost_by_trial: w.lost_by_trial, changed_id: w.changed_id, ended_trials: w.ended_trials, restored: w.restored.clone()
         } })
     }
@@ -53,7 +53,7 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
     fn list() -> Vec<Display> {
         std.sync.Shared.with_mutex(state, { (mut w: World) -> Vec<Display> =>
             let out: Vec<Display> = [Display {
-                id: 1, monitor: Monitor { vendor: 1, model: 1, serial: 1 }, name: "Built-in", built_in: true
+                id:      1, monitor: Monitor { vendor: 1, model: 1, serial: 1 }, name: "Built-in", built_in: true
                 current: .None, modes: []
             }]
             if w.connected {
@@ -68,9 +68,9 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
     fn set_mode(id: u32, mode: Mode, persistence: Persistence) fails { Refused } {
         let ok = std.sync.Shared.with_mutex(state, { (mut w: World) -> bool =>
             if w.refuses { return false }
-            w.mode = mode
+            w.mode       = mode
             w.changed_id = id
-            if w.lost_by_trial { w.connected = false }
+            if w.lost_by_trial           { w.connected = false       }
             if persistence == .Permanent { w.permanent = .Some(mode) }
             true
         })
@@ -79,7 +79,7 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
 
     fn end_trial() { std.sync.Shared.with_mutex(state, { mut w: World => w.ended_trials += 1 }) }
 
-    fn port(id: u32) -> Option<u64> { if id >= 2 { .Some(id.to_u64() - 2) } else { .None } }
+    fn port(id: u32)      -> Option<u64> { if id >= 2 { .Some(id.to_u64() - 2) } else { .None } }
     fn current(port: u64) -> Option<ScreenData> {
         std.sync.Shared.with_mutex(state, { (mut w: World) -> Option<ScreenData> =>
             if port == 1 && w.second_works { .Some(good_data(9)) } else { w.active.clone() }
@@ -108,7 +108,7 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
     }
     fn reset() {
         std.sync.Shared.with_mutex(state, { mut w: World =>
-            w.level = 1.0
+            w.level   = 1.0
             w.resets += 1
         })
     }
@@ -138,18 +138,18 @@ fn good_data(variant: u8) -> ScreenData { data_for(7, variant) }
 fn data_for(serial: u8, variant: u8) -> ScreenData {
     let b: Vec<u8> = Vec.filled<u8>(128, 0)
     for i in 1..7 { b[i] = 0xFF }
-    b[8] = 0x1E
-    b[9] = 0x6D
-    b[10] = 0xF7
-    b[11] = 0x5B
-    b[12] = serial
-    b[20] = variant
+    b[8]        = 0x1E
+    b[9]        = 0x6D
+    b[10]       = 0xF7
+    b[11]       = 0x5B
+    b[12]       = serial
+    b[20]       = variant
     let sum: u8 = 0
     for v in b { sum = sum.wrapping_add(v) }
     b[127] = (0u8).wrapping_sub(sum)
     match ScreenData.parse(b) {
         .Some(data) => data
-        .None => ScreenData { bytes: [] }
+        .None       => ScreenData { bytes: [] }
     }
 }
 

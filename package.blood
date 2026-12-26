@@ -1,10 +1,10 @@
 Package {
-    name: "bloody"
-    version: "0.1.0"
-    entry: "bloody.app.main"
+    name:      "bloody"
+    version:   "0.1.0"
+    entry:     "bloody.app.main"
     toolchain: "0.0.23"
-    caps: [.Clock, .Env, .Fs, .Stdio]
-    ffi: Ffi {
+    caps:      [.Clock, .Env, .Fs, .Stdio]
+    ffi:       Ffi {
         symbols: [
             "@indirect", "bloody_*"
             "CG*", "CoreDisplay_DisplayCreateInfoDictionary", "IO*", "CF*", "AXIsProcessTrustedWithOptions"

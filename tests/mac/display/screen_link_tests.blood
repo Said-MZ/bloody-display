@@ -3,15 +3,15 @@ namespace bloody.mac
 
 test "a registry path gives the number of the external connection" {
     assert external_port("IOService:/arm-io/dispext12:dcpav/DCPAVServiceProxy") == .Some(12)
-    assert external_port("IOService:/arm-io/disp0:dcpav") is .None
+    assert external_port("IOService:/arm-io/disp0:dcpav")                       is .None
     assert external_port("dispext") is .None
 }
 
 @tag("hardware")
 test "the screen data belongs to the same monitor" {
     provide { Quartz, Kernel, Cocoa, QuartzScreens, VideoLink } {
-        let d = external()?
-        let .Some(port) = bloody.core.ScreenLink.port(d.id) else { return assert false }
+        let d           = external()?
+        let .Some(port) = bloody.core.ScreenLink.port(d.id)    else { return assert false }
         let .Some(data) = bloody.core.ScreenLink.current(port) else { return assert false }
         assert data.monitor() == d.monitor
     }
@@ -21,8 +21,8 @@ test "the screen data belongs to the same monitor" {
 @tag("hardware")
 test "macOS accepts the current screen data as an override" {
     provide { Quartz, Kernel, Cocoa, QuartzScreens, VideoLink } {
-        let d = external()?
-        let .Some(port) = bloody.core.ScreenLink.port(d.id) else { return assert false }
+        let d           = external()?
+        let .Some(port) = bloody.core.ScreenLink.port(d.id)    else { return assert false }
         let .Some(data) = bloody.core.ScreenLink.current(port) else { return assert false }
         bloody.core.ScreenLink.override_with(port, data)?
         assert bloody.core.ScreenLink.current(port) == .Some(data.clone())

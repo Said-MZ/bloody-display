@@ -1,7 +1,7 @@
 /// The data a monitor sends to describe itself (EDID). The layout is the VESA E-EDID base block.
 namespace bloody.core
 
-priv const BLOCK: u64 = 128
+priv const BLOCK:  u64     = 128
 priv const HEADER: [u8; 8] = b"\x00\xFF\xFF\xFF\xFF\xFF\xFF\x00"
 
 /// Screen data that passed every check. `ScreenData.parse` is the only way to make one.
@@ -25,8 +25,8 @@ pub fn ScreenData.parse_file(contents: [u8]) -> Option<ScreenData> {
     if contents.len() >= 8 && contents[0..8].eq(HEADER) { return ScreenData.parse(contents) }
     let digits = ""
     for c in contents {
-        if std.bytes.is_space(c) { continue }
-        if c > 127 { return .None }
+        if std.bytes.is_space(c) { continue     }
+        if c > 127               { return .None }
         digits.push_scalar(c.to_u32())
     }
     try { ScreenData.parse(std.enc.hex_decode_vec(digits)?) } catch { std.Malformed { .. } => .None }
@@ -41,7 +41,7 @@ pub fn ScreenData.monitor(data: ScreenData) -> Monitor {
     // The vendor is the only big-endian number in the block.
     Monitor {
         vendor: std.bytes.load_u16_be(data.bytes, 8).to_u32()
-        model: std.bytes.load_u16_le(data.bytes, 10).to_u32()
+        model:  std.bytes.load_u16_le(data.bytes, 10).to_u32()
         serial: std.bytes.load_u32_le(data.bytes, 12)
     }
 }
