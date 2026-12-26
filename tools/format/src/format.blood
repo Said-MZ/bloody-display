@@ -1,17 +1,21 @@
 /// The rules of the formatter. It changes only spaces and blank lines, never the words or their lines.
 namespace format
 
-priv const STEP:   u64      = 4
-/// A line that starts or ends with one of these can continue the line before.
-priv const LEADS:  [str; 7] = ["&&", "||", "??", "+", "|", "needs", "fails"]
-priv const TRAILS: [str; 9] = ["=", "&&", "||", "??", "+", "-", "*", "/", "=>"]
+priv const STEP:    u64       = 4
+/// A line that starts with one of these can continue the line before.
+priv const LEADS:   [str; 13] = ["&&", "||", "??", "+", "|", "==", "!=", "is", "->", "needs", "fails", "requires", "ensures"]
+/// A line that ends with one of these continues on the next line.
+priv const TRAILS:  [str; 11] = ["=", "&&", "||", "??", "+", "-", "*", "/", "=>", "==", "!="]
+/// The last lines of a long `if` or `fn` start with one of these. The body then belongs to the first line.
+priv const HEADERS: [str; 7]  = ["&&", "||", "->", "needs", "fails", "requires", "ensures"]
 
 pub fn format(text: str) -> str {
     let lines: Vec<Placed> = []
     let open:  Vec<u64>    = []
     for line in without_extra_blanks(scan(text)) {
-        let indent = indent_of(line, open, ends_open(lines))
-        for word in line.words { follow(mut open, word, indent) }
+        let indent = indent_of(line, open, is_unfinished(lines))
+        let outer  = if ends_header(line) { std.num.min(indent, inside(open)) } else { indent }
+        for word in line.words { follow(mut open, word, outer) }
         lines.push(Placed.new(line.clone(), indent))
     }
     align(mut lines)
@@ -51,8 +55,8 @@ priv fn opens(line: Line) -> bool {
 /// The closing brackets at the start of a line.
 priv fn closers(line: Line) -> u64 {
     let count: u64 = 0
-    for b in std.bytes.of_str(line.words[0].text) {
-        if b != ')' && b != ']' && b != '}' { break }
+    for byte in std.bytes.of_str(line.words[0].text) {
+        if byte != ')' && byte != ']' && byte != '}' { break }
         count += 1
     }
     count
@@ -63,19 +67,32 @@ priv fn indent_of(line: Line, open: Vec<u64>, unfinished: bool) -> u64 {
     if line.words.is_empty() { return 0 }
     let closing = closers(line)
     if closing > 0 { return if closing <= open.len() { open[open.len() - closing] } else { 0 } }
-    let indent    = if open.is_empty() { 0 } else { open[open.len() - 1] + STEP }
+    let indent    = inside(open)
     let first     = line.words[0].text
     // A line that starts with a dot can also be a new match arm. The indent of the author decides.
     let continues = (first.starts_with(".") || is_one_of(first, LEADS)) && line.indent > indent
     if unfinished || continues { indent + STEP } else { indent }
 }
 
-priv fn ends_open(lines: Vec<Placed>) -> bool {
-    if lines.is_empty() || lines[lines.len() - 1].line.words.is_empty() { return false }
-    let line = lines[lines.len() - 1].line
-    is_one_of(line.words[line.words.len() - 1].text, TRAILS)
+/// The indent of a line in the innermost open bracket.
+priv fn inside(open: Vec<u64>) -> u64 { if open.is_empty() { 0 } else { open[open.len() - 1] + STEP } }
+
+/// True when the code before ends with an operator. A bracket on the same line already gives the next line its indent.
+priv fn is_unfinished(lines: Vec<Placed>) -> bool {
+    let index = lines.len()
+    while index > 0 && is_comment(lines[index - 1]) { index -= 1 }
+    if index == 0 || lines[index - 1].line.words.is_empty() { return false }
+    let line = lines[index - 1].line
+    let last = line.words[code_len(line) - 1]
+    last.depth <= 0 && is_one_of(last.text, TRAILS)
+}
+
+priv fn ends_header(line: Line) -> bool {
+    if line.words.is_empty() || !is_one_of(line.words[0].text, HEADERS) { return false }
+    let last = line.words[code_len(line) - 1]
+    last.text == "{" && last.depth == 0
 }
 
 priv fn follow(mut open: Vec<u64>, word: Word, indent: u64) {
-    for b in std.bytes.of_str(word.brackets) { if is_open(b) { open.push(indent) } else { let _ = open.pop() ?? 0 } }
+    for byte in std.bytes.of_str(word.brackets) { if is_open(byte) { open.push(indent) } else { let _ = open.pop() ?? 0 } }
 }

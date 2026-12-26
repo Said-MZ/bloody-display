@@ -21,3 +21,12 @@ test "brackets in strings, characters and comments do not count" {
     assert line.words[2].text == "{" && line.words[2].depth == 0
     assert line.words[3].brackets == ""
 }
+
+test "a byte string and a C string contain no code" {
+    assert words_of("b\"$${\"  \"it's  x\"  c") == ["b\"$${\"", "\"it's  x\"", "c"]
+    assert words_of("c\"$${\"  \"x  y\"")       == ["c\"$${\"", "\"x  y\""]
+}
+
+test "a letter at the end of a name does not start a special string" {
+    assert words_of("bar\"$${f(\"a  b\")}  c\"  d") == ["bar\"$${f(\"a  b\")}  c\"", "d"]
+}

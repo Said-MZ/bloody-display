@@ -40,3 +40,23 @@ test "random text keeps its words, and a second run changes nothing" (seed: u64,
     assert without_spaces(text) == without_spaces(once)
     assert format(once)         == once
 }
+
+test "a closure with parameters gives one step" {
+    assert format("f() { mut t =>\nlet a = t\n}\n") == "f() { mut t =>\n    let a = t\n}\n"
+    assert format("let x = f(a &&\nb)\n")           == "let x = f(a &&\n    b)\n"
+}
+
+test "a comment after an operator does not end the statement" {
+    assert format("let a = // why\n1\n")  == "let a = // why\n    1\n"
+    assert format("let a =\n// why\n1\n") == "let a =\n    // why\n    1\n"
+}
+
+test "a line that starts with an operator keeps its step" {
+    assert format("assert a\n  == b\n")     == "assert a\n    == b\n"
+    assert format("fn a()\n  requires b\n") == "fn a()\n    requires b\n"
+}
+
+test "the body of a long condition belongs to its first line" {
+    assert format("if a\n  && b {\nc()\n}\n")          == "if a\n    && b {\n    c()\n}\n"
+    assert format("fn a()\n  needs { X } {\nc()\n}\n") == "fn a()\n    needs { X } {\n    c()\n}\n"
+}

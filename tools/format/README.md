@@ -27,7 +27,7 @@ make format-check   # changes nothing, and fails when a file is not formatted
 
 A blank line, another indent or a line of another kind ends a group. A line that needs more than 30 extra spaces starts a new group.
 
-Before it writes, the tool checks that the new text has the same words on the same lines, and that a second run changes nothing. If a check fails, it does not touch the file.
+Before it writes, the tool checks that the new text has the same words on the same lines, and that a second run changes nothing. If a check fails, or the file has Windows line ends, it does not touch the file. A changed file gets the normal file permissions, and a link becomes a normal file.
 
 ## Sources of the rules
 
@@ -39,6 +39,6 @@ Before it writes, the tool checks that the new text has the same words on the sa
 ## Delete it when Blood has `blood fmt`
 
 1. Delete `tools/format/`.
-2. In the `Makefile`, delete the two `cd tools/format` lines and the `FORMAT` line. Let `format` and `format-check` call `blood fmt` and `blood fmt --check`.
+2. In the `Makefile`, delete the two `cd tools/format` lines, the `FORMAT` line with its comment, and the two `mkdir -p build` lines of `format` and `format-check`. Let `format` and `format-check` call `blood fmt` and `blood fmt --check`.
 3. Delete the row about the formatter in `docs/decisions.md`.
 4. Run `make format`. Blood's formatter can remove the columns.

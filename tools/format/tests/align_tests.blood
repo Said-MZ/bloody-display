@@ -54,3 +54,31 @@ test "a blank line, another kind and a very long line end a group" {
     assert aligns("let a = 1\nlong()\nlet long = 2\n")
     assert aligns("let a = 1\nlet a_name_that_is_much_longer_than_the_other_one = 2\n")
 }
+
+test "a comment line does not end a group" {
+    assert aligns("let a    = 1\n// why\nlet long = 2\n")
+}
+
+test "the lines after a very long line align with it, not with the lines above" {
+    assert aligns("let a = 1\nlet a_name_that_is_much_longer_than_the_other_one = 2\nlet a_name_that_is_much_longer_than_the_other     = 3\n")
+}
+
+test "letters with more than one byte count as one column" {
+    assert aligns("f(\"é\", 1)   // a\nf(\"ee\", 22) // b\n")
+}
+
+test "a line with two comparisons keeps them" {
+    assert aligns("assert a == 1 && b == 2\nassert long == 3\n")
+}
+
+test "the braces of a list of needs are not a body" {
+    assert aligns("fn a()    needs { X }\nfn long() needs { Y }\n")
+}
+
+test "a fallback aligns" {
+    assert aligns("let .Some(a) = b    else { return }\nlet .Some(a) = long else { return }\n")
+}
+
+test "a string with more than one line ends a group" {
+    assert aligns("let a = \"\"\"x\ny\"\"\"\nlet long = 2\n")
+}

@@ -17,116 +17,114 @@ pub struct Line {
     pub words:  Vec<Word>
 }
 
+/// The text, and its bytes for fast access.
+priv struct Source { text: str, bytes: Vec<u8> }
+
 /// A string with more than one line stays in one `Line`, so that nothing can change its text.
 pub fn scan(text: str) -> Vec<Line> {
-    let bytes            = std.bytes.of_str(text)
+    let source           = Source { text: text.clone(), bytes: std.bytes.of_str(text) }
     let lines: Vec<Line> = []
     let at:    u64       = 0
-    while at < bytes.len() { lines.push(scan_line(text, bytes, mut at)) }
+    while at < source.bytes.len() { lines.push(source.line(mut at)) }
     lines
 }
 
-priv fn scan_line(text: str, bytes: Vec<u8>, mut at: u64) -> Line {
-    let line       = Line { indent: skip_spaces(bytes, mut at), words: [] }
+priv fn Source.line(source: Source, mut at: u64) -> Line {
+    let line       = Line { indent: source.skip_spaces(mut at), words: [] }
     let depth: i64 = 0
-    while at < bytes.len() && bytes[at] != '\n' {
-        let word = scan_word(text, bytes, mut at, depth)
-        for b in std.bytes.of_str(word.brackets) { depth += if is_open(b) { 1 } else { -1 } }
+    while at < source.bytes.len() && source.bytes[at] != '\n' {
+        let word = source.word(mut at, depth)
+        for byte in std.bytes.of_str(word.brackets) { depth += if is_open(byte) { 1 } else { -1 } }
         line.words.push(word)
-        let _ = skip_spaces(bytes, mut at)
+        let _ = source.skip_spaces(mut at)
     }
     at += 1
     line
 }
 
-priv fn scan_word(text: str, bytes: Vec<u8>, mut at: u64, depth: i64) -> Word {
+priv fn Source.word(source: Source, mut at: u64, depth: i64) -> Word {
     let start    = at
     let brackets = ""
-    while at < bytes.len() && !is_space(bytes[at]) && bytes[at] != '\n' {
-        if starts(bytes, at, "//") {
-            at = line_end(bytes, at)
-            return Word { text: std.text.trim_end(text[start..at]), brackets, depth }
+    while at < source.bytes.len() && !is_space(source.bytes[at]) && source.bytes[at] != '\n' {
+        if std.text.matches_at(source.text, at, "//") {
+            at = std.bytes.find_byte(source.bytes, at, source.bytes.len(), '\n')
+            return Word { text: std.text.trim_end(source.text[start..at]), brackets, depth }
         }
-        if is_bracket(bytes[at]) { brackets.push_scalar(bytes[at].to_u32()) }
-        at = piece_end(bytes, at)
+        if is_bracket(source.bytes[at]) { brackets.push_scalar(source.bytes[at].to_u32()) }
+        at = source.piece_end(at)
     }
-    Word { text: text[start..at].clone(), brackets, depth }
+    Word { text: source.text[start..at].clone(), brackets, depth }
 }
 
 /// The end of the string, the character or the single byte at `at`.
-priv fn piece_end(bytes: Vec<u8>, at: u64) -> u64 {
-    if starts(bytes, at, "\"\"\"") { return string_end(bytes, at + 3, "\"\"\"") }
-    if bytes[at] == '"'            { return string_end(bytes, at + 1, "\"")     }
-    if bytes[at] == '\''           { return char_end(bytes, at)                 }
-    if starts(bytes, at, "r#") || starts(bytes, at, "r\"") {
-        if raw_string_end(bytes, at) is .Some(end) { return end }
-    }
+priv fn Source.piece_end(source: Source, at: u64) -> u64 {
+    if std.text.matches_at(source.text, at, "\"\"\"")        { return source.string_end(at + 3, "\"\"\"") }
+    if source.bytes[at] == '"'                               { return source.string_end(at + 1, "\"")     }
+    if source.bytes[at] == '\''                              { return source.quote_end(at + 1, '\'')      }
+    // The letters `b`, `c` and `r` start a special string, but not at the end of a longer name.
+    if at               > 0 && is_name(source.bytes[at - 1]) { return at + 1                              }
+    if std.text.matches_at(source.text, at, "b\"") || std.text.matches_at(source.text, at, "c\"") { return source.quote_end(at + 2, '"') }
+    if source.bytes[at] == 'r' && source.raw_string_end(at) is .Some(end)                         { return end                           }
     at + 1
 }
 
-/// `at` is after the opening quote.
-priv fn string_end(bytes: Vec<u8>, at: u64, quote: str) -> u64 {
-    let i = at
-    while i < bytes.len() {
-        if starts(bytes, i, quote) { return i + quote.len() }
+/// The end of a string that can contain code. `start` is after the opening quote.
+priv fn Source.string_end(source: Source, start: u64, quote: str) -> u64 {
+    let at = start
+    while at < source.bytes.len() {
+        if std.text.matches_at(source.text, at, quote) { return at + quote.len() }
         // `$$` is a dollar sign, so the brace after it starts no code.
-        let is_escape = bytes[i] == '\\' || starts(bytes, i, "$$$$")
-        i             = if is_escape { i + 2 } else if starts(bytes, i, "$${") { code_end(bytes, i + 2) } else { i + 1 }
+        let is_escape = source.bytes[at] == '\\' || std.text.matches_at(source.text, at, "$$$$")
+        let is_code   = !is_escape && std.text.matches_at(source.text, at, "$${")
+        at            = if is_code { source.code_end(at + 2) } else if is_escape { at + 2 } else { at + 1 }
     }
-    bytes.len()
+    source.bytes.len()
 }
 
 /// The end of the code in `${...}`. The code can have braces and other strings.
-priv fn code_end(bytes: Vec<u8>, at: u64) -> u64 {
-    let i          = at
+priv fn Source.code_end(source: Source, start: u64) -> u64 {
+    let at         = start
     let depth: u64 = 1
-    while i < bytes.len() && depth > 0 {
-        if bytes[i] == '{' { depth += 1 }
-        if bytes[i] == '}' { depth -= 1 }
-        i = piece_end(bytes, i)
+    while at < source.bytes.len() && depth > 0 {
+        if source.bytes[at] == '{' { depth += 1 }
+        if source.bytes[at] == '}' { depth -= 1 }
+        at = source.piece_end(at)
     }
-    i
+    at
 }
 
-priv fn char_end(bytes: Vec<u8>, at: u64) -> u64 {
-    let i = at + 1
-    while i < bytes.len() && bytes[i] != '\'' && bytes[i] != '\n' { i += if bytes[i] == '\\' { 2 } else { 1 } }
-    if i < bytes.len() && bytes[i] == '\'' { i + 1 } else { std.num.min(i, bytes.len()) }
+/// The end of a character, a byte string or a C string. These have escapes, but no code.
+priv fn Source.quote_end(source: Source, start: u64, quote: u8) -> u64 {
+    let at = start
+    while at < source.bytes.len() && source.bytes[at] != '\n' {
+        if source.bytes[at] == quote { return at + 1 }
+        at += if source.bytes[at] == '\\' { 2 } else { 1 }
+    }
+    std.num.min(at, source.bytes.len())
 }
 
-/// `None` when `r` is not the start of a raw string, such as in `for#`.
-priv fn raw_string_end(bytes: Vec<u8>, at: u64) -> Option<u64> {
-    if at > 0 && is_name(bytes[at - 1]) { return .None }
-    let quote = at + 1
-    while quote < bytes.len() && bytes[quote] == '#' { quote += 1 }
-    if quote >= bytes.len() || bytes[quote] != '"' { return .None }
-    let closing = "\"${std.text.repeat("#", quote - at - 1)}"
-    let i       = quote + 1
-    while i < bytes.len() && !starts(bytes, i, closing) { i += 1 }
-    .Some(std.num.min(i + closing.len(), bytes.len()))
-}
-
-priv fn starts(bytes: Vec<u8>, at: u64, text: str) -> bool {
-    at + text.len() <= bytes.len() && bytes.view_of()[at..at + text.len()].eq(std.bytes.of_str(text))
-}
-
-priv fn line_end(bytes: Vec<u8>, at: u64) -> u64 {
-    let i = at
-    while i < bytes.len() && bytes[i] != '\n' { i += 1 }
-    i
+/// `None` when the letter `r` at `start` is only a name.
+priv fn Source.raw_string_end(source: Source, start: u64) -> Option<u64> {
+    let quote = start + 1
+    while quote < source.bytes.len() && source.bytes[quote] == '#' { quote += 1 }
+    if quote >= source.bytes.len() || source.bytes[quote] != '"' { return .None }
+    let closing = "\"${std.text.repeat("#", quote - start - 1)}"
+    let at      = quote + 1
+    while at < source.bytes.len() && !std.text.matches_at(source.text, at, closing) { at += 1 }
+    .Some(std.num.min(at + closing.len(), source.bytes.len()))
 }
 
 /// Returns the number of columns. A tab counts as four.
-priv fn skip_spaces(bytes: Vec<u8>, mut at: u64) -> u64 {
+priv fn Source.skip_spaces(source: Source, mut at: u64) -> u64 {
     let columns: u64 = 0
-    while at < bytes.len() && is_space(bytes[at]) {
-        columns += if bytes[at] == '\t' { 4 } else { 1 }
+    while at < source.bytes.len() && is_space(source.bytes[at]) {
+        columns += if source.bytes[at] == '\t' { 4 } else { 1 }
         at      += 1
     }
     columns
 }
 
-priv fn is_space(b: u8)   -> bool { b == ' ' || b == '\t' || b == '\r'             }
-priv fn is_open(b: u8)    -> bool { b == '(' || b == '[' || b == '{'               }
-priv fn is_bracket(b: u8) -> bool { is_open(b) || b == ')' || b == ']' || b == '}' }
-priv fn is_name(b: u8)    -> bool { (b | 0x20 >= 'a' && b | 0x20 <= 'z') || (b >= '0' && b <= '9') || b == '_' }
+priv fn is_space(byte: u8)   -> bool { byte == ' ' || byte == '\t'               }
+priv fn is_open(byte: u8)    -> bool { byte == '(' || byte == '[' || byte == '{' }
+priv fn is_bracket(byte: u8) -> bool { is_open(byte) || byte == ')' || byte == ']' || byte == '}' }
+priv fn is_name(byte: u8)    -> bool { std.text.is_ascii_alnum(byte) || byte == '_'               }
