@@ -5,12 +5,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { run() }
 
 /// Separate, because a test cannot call `main`. Returns the exit code.
 priv fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
-    let check  = std.sys.Env.arg(0) == .Some("--check")
-    let failed = false
-    let i: u64 = if check { 1 } else { 0 }
-    while std.sys.Env.arg(i) is .Some(path) {
+    let check      = std.sys.Env.arg(0) == .Some("--check")
+    let failed     = false
+    let index: u64 = if check { 1 } else { 0 }
+    while std.sys.Env.arg(index) is .Some(path) {
         if !format_file(path, check) { failed = true }
-        i += 1
+        index += 1
     }
     if failed { 1 } else { 0 }
 }
@@ -19,10 +19,14 @@ priv fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
 priv fn format_file(path: str, check: bool) -> bool needs { std.sys.Fs, std.sys.Stdio } {
     try {
         let old = std.sys.Fs.read_text(path)?
+        if old.contains("\r") {
+            std.sys.Stdio.eprintln("$path: has Windows line ends (\\r), so the formatter did not change it")
+            return false
+        }
         let new = format(old)
         if new == old { return true }
         if !same_code(old, new) || format(new) != new {
-            std.sys.Stdio.eprintln("$path: the formatter has a bug here, so it did not change the file")
+            std.sys.Stdio.eprintln("$path: the formatter cannot format this safely, so it did not change the file. Look for an unclosed string")
             return false
         }
         if check {

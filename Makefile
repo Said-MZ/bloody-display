@@ -14,7 +14,7 @@ test:
 	cd tools/format && $(BLOOD) test
 
 # Our own formatter, until Blood has one. tools/format/README.md tells how to delete it.
-FORMAT = cd tools/format && $(BLOOD) build -o ../../build/format && cd ../.. && git ls-files -co --exclude-standard '*.blood' | xargs build/format
+FORMAT = cd tools/format && $(BLOOD) build -o ../../build/format && cd ../.. && find package.blood src tests tools -name '*.blood' -print0 | xargs -0 build/format
 format:
 	mkdir -p build
 	$(FORMAT)

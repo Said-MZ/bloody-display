@@ -35,3 +35,11 @@ test "code that the formatter cannot format stays as it is" {
         assert std.sys.Fs.read_text("a.blood")? == "a  \"no end"
     }
 }
+
+test "a file with Windows line ends stays as it is" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Env.Test } {
+        std.sys.Fs.write_atomic("a.blood", "a  b\r\n")?
+        assert run_with(["a.blood"])            == 1
+        assert std.sys.Fs.read_text("a.blood")? == "a  b\r\n"
+    }
+}
