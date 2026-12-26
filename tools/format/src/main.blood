@@ -1,0 +1,48 @@
+/// `format [--check] FILE...` formats files, or lists the ones that are not formatted.
+namespace format
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { run() }
+
+/// Separate, because a test cannot call `main`. Returns the exit code.
+priv fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let check      = std.sys.Env.arg(0) == .Some("--check")
+    let failed     = false
+    let index: u64 = if check { 1 } else { 0 }
+    while std.sys.Env.arg(index) is .Some(path) {
+        if !format_file(path, check) { failed = true }
+        index += 1
+    }
+    if failed { 1 } else { 0 }
+}
+
+/// False when the file is wrong and the caller must know.
+priv fn format_file(path: str, check: bool) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        let old = std.sys.Fs.read_text(path)?
+        if old.contains("\r") {
+            std.sys.Stdio.eprintln("$path: has Windows line ends (\\r), so the formatter did not change it")
+            return false
+        }
+        let new = format(old)
+        if new == old { return true }
+        if !same_code(old, new) || format(new) != new {
+            std.sys.Stdio.eprintln("$path: the formatter cannot format this safely, so it did not change the file. Look for an unclosed string")
+            return false
+        }
+        if check {
+            std.sys.Stdio.eprintln("$path: not formatted, run `make format`")
+            return false
+        }
+        std.sys.Fs.write_atomic(path, new)?
+        true
+    } catch {
+        std.sys.IoError { path: at, kind } => {
+            std.sys.Stdio.eprintln("cannot use $at: $kind")
+            false
+        }
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("$path: not text")
+            false
+        }
+    }
+}

@@ -1,0 +1,32 @@
+/// What counts as one word.
+namespace format
+
+priv fn words_of(line: str) -> Vec<str> { [word.text.clone() for word in scan(line)[0].words] }
+
+test "a string is one word, also with other strings in it" {
+    assert words_of("a  \"b  $${f(\"c  d\", '}')}  e\"  f") == ["a", "\"b  $${f(\"c  d\", '}')}  e\"", "f"]
+    assert words_of("\"$$$${  \"  c")                       == ["\"$$$${  \"", "c"]
+    assert words_of("r#\"a \"  b\"#  c")                    == ["r#\"a \"  b\"#", "c"]
+    assert words_of("\"a \\\"  b\"  c")                     == ["\"a \\\"  b\"", "c"]
+}
+
+test "a string with more than one line stays in one line of the scan" {
+    let lines = scan("a \"\"\"x\n   y  {\n\"\"\" b\nc")
+    assert lines.len()            == 2
+    assert lines[0].words[1].text == "\"\"\"x\n   y  {\n\"\"\""
+}
+
+test "brackets in strings, characters and comments do not count" {
+    let line = scan("f(\"(\", '{') { // (")[0]
+    assert line.words[2].text == "{" && line.words[2].depth == 0
+    assert line.words[3].brackets == ""
+}
+
+test "a byte string and a C string contain no code" {
+    assert words_of("b\"$${\"  \"it's  x\"  c") == ["b\"$${\"", "\"it's  x\"", "c"]
+    assert words_of("c\"$${\"  \"x  y\"")       == ["c\"$${\"", "\"x  y\""]
+}
+
+test "a letter at the end of a name does not start a special string" {
+    assert words_of("bar\"$${f(\"a  b\")}  c\"  d") == ["bar\"$${f(\"a  b\")}  c\"", "d"]
+}

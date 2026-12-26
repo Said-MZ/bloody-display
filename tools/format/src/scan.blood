@@ -1,0 +1,130 @@
+/// Splits Blood code into lines and words. A string or a comment is always one piece of a word.
+namespace format
+
+/// Text without spaces around it. Spaces inside strings and comments belong to the word.
+pub struct Word {
+    pub text:     str
+    /// The brackets of the word in their order, without the ones in strings and comments.
+    pub brackets: str
+    /// The number of brackets that the line opened before this word. It is negative after a closing one.
+    pub depth:    i64
+}
+
+pub struct Line {
+    /// The spaces before the first word.
+    pub indent: u64
+    /// Empty for a blank line.
+    pub words:  Vec<Word>
+}
+
+/// The text, and its bytes for fast access.
+priv struct Source { text: str, bytes: Vec<u8> }
+
+/// A string with more than one line stays in one `Line`, so that nothing can change its text.
+pub fn scan(text: str) -> Vec<Line> {
+    let source           = Source { text: text.clone(), bytes: std.bytes.of_str(text) }
+    let lines: Vec<Line> = []
+    let at:    u64       = 0
+    while at < source.bytes.len() { lines.push(source.line(mut at)) }
+    lines
+}
+
+priv fn Source.line(source: Source, mut at: u64) -> Line {
+    let line       = Line { indent: source.skip_spaces(mut at), words: [] }
+    let depth: i64 = 0
+    while at < source.bytes.len() && source.bytes[at] != '\n' {
+        let word = source.word(mut at, depth)
+        for byte in std.bytes.of_str(word.brackets) { depth += if is_open(byte) { 1 } else { -1 } }
+        line.words.push(word)
+        let _ = source.skip_spaces(mut at)
+    }
+    at += 1
+    line
+}
+
+priv fn Source.word(source: Source, mut at: u64, depth: i64) -> Word {
+    let start    = at
+    let brackets = ""
+    while at < source.bytes.len() && !is_space(source.bytes[at]) && source.bytes[at] != '\n' {
+        if std.text.matches_at(source.text, at, "//") {
+            at = std.bytes.find_byte(source.bytes, at, source.bytes.len(), '\n')
+            return Word { text: std.text.trim_end(source.text[start..at]), brackets, depth }
+        }
+        if is_bracket(source.bytes[at]) { brackets.push_scalar(source.bytes[at].to_u32()) }
+        at = source.piece_end(at)
+    }
+    Word { text: source.text[start..at].clone(), brackets, depth }
+}
+
+/// The end of the string, the character or the single byte at `at`.
+priv fn Source.piece_end(source: Source, at: u64) -> u64 {
+    if std.text.matches_at(source.text, at, "\"\"\"")        { return source.string_end(at + 3, "\"\"\"") }
+    if source.bytes[at] == '"'                               { return source.string_end(at + 1, "\"")     }
+    if source.bytes[at] == '\''                              { return source.quote_end(at + 1, '\'')      }
+    // The letters `b`, `c` and `r` start a special string, but not at the end of a longer name.
+    if at               > 0 && is_name(source.bytes[at - 1]) { return at + 1                              }
+    if std.text.matches_at(source.text, at, "b\"") || std.text.matches_at(source.text, at, "c\"") { return source.quote_end(at + 2, '"') }
+    if source.bytes[at] == 'r' && source.raw_string_end(at) is .Some(end)                         { return end                           }
+    at + 1
+}
+
+/// The end of a string that can contain code. `start` is after the opening quote.
+priv fn Source.string_end(source: Source, start: u64, quote: str) -> u64 {
+    let at = start
+    while at < source.bytes.len() {
+        if std.text.matches_at(source.text, at, quote) { return at + quote.len() }
+        // `$$` is a dollar sign, so the brace after it starts no code.
+        let is_escape = source.bytes[at] == '\\' || std.text.matches_at(source.text, at, "$$$$")
+        let is_code   = !is_escape && std.text.matches_at(source.text, at, "$${")
+        at            = if is_code { source.code_end(at + 2) } else if is_escape { at + 2 } else { at + 1 }
+    }
+    source.bytes.len()
+}
+
+/// The end of the code in `${...}`. The code can have braces and other strings.
+priv fn Source.code_end(source: Source, start: u64) -> u64 {
+    let at         = start
+    let depth: u64 = 1
+    while at < source.bytes.len() && depth > 0 {
+        if source.bytes[at] == '{' { depth += 1 }
+        if source.bytes[at] == '}' { depth -= 1 }
+        at = source.piece_end(at)
+    }
+    at
+}
+
+/// The end of a character, a byte string or a C string. These have escapes, but no code.
+priv fn Source.quote_end(source: Source, start: u64, quote: u8) -> u64 {
+    let at = start
+    while at < source.bytes.len() && source.bytes[at] != '\n' {
+        if source.bytes[at] == quote { return at + 1 }
+        at += if source.bytes[at] == '\\' { 2 } else { 1 }
+    }
+    std.num.min(at, source.bytes.len())
+}
+
+/// `None` when the letter `r` at `start` is only a name.
+priv fn Source.raw_string_end(source: Source, start: u64) -> Option<u64> {
+    let quote = start + 1
+    while quote < source.bytes.len() && source.bytes[quote] == '#' { quote += 1 }
+    if quote >= source.bytes.len() || source.bytes[quote] != '"' { return .None }
+    let closing = "\"${std.text.repeat("#", quote - start - 1)}"
+    let at      = quote + 1
+    while at < source.bytes.len() && !std.text.matches_at(source.text, at, closing) { at += 1 }
+    .Some(std.num.min(at + closing.len(), source.bytes.len()))
+}
+
+/// Returns the number of columns. A tab counts as four.
+priv fn Source.skip_spaces(source: Source, mut at: u64) -> u64 {
+    let columns: u64 = 0
+    while at < source.bytes.len() && is_space(source.bytes[at]) {
+        columns += if source.bytes[at] == '\t' { 4 } else { 1 }
+        at      += 1
+    }
+    columns
+}
+
+priv fn is_space(byte: u8)   -> bool { byte == ' ' || byte == '\t'               }
+priv fn is_open(byte: u8)    -> bool { byte == '(' || byte == '[' || byte == '{' }
+priv fn is_bracket(byte: u8) -> bool { is_open(byte) || byte == ')' || byte == ']' || byte == '}' }
+priv fn is_name(byte: u8)    -> bool { std.text.is_ascii_alnum(byte) || byte == '_'               }
