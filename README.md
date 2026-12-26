@@ -14,6 +14,18 @@ A free and open source display manager for Apple silicon Macs. It lives in the m
 
 Volume through hubs, more monitor commands (DDC), virtual screens and more are in the [roadmap](docs/roadmap.md).
 
+## Install
+
+You need an Apple silicon Mac with macOS 15 or later, and [Homebrew](https://brew.sh).
+
+```sh
+brew install --cask said-mz/tap/bloody-display
+```
+
+Then open **Bloody Display** from Applications. It has no Dock icon, only an icon in the menu bar.
+
+The app is not notarized by Apple. The Homebrew recipe removes the quarantine mark, so macOS opens the app without its usual check. If you do not want that, build the app from the source.
+
 ## Build
 
 You need an Apple silicon Mac, macOS 15 or later, the Xcode command line tools, and [Blood](https://github.com/anomalyco/blood#readme).
@@ -23,9 +35,9 @@ make run    # build the app and open it
 make test   # run the tests
 ```
 
-The app is not notarized. Move `build/Bloody Display.app` to `/Applications` before you use **Open at login**.
+Move `build/Bloody Display.app` to `/Applications` before you use **Open at login**.
 
-For the brightness and volume keys, select **Allow the brightness and volume keys…** and allow the app in Accessibility. Each new build has a new signature, so macOS can ask again. Quit BetterDisplay first, because it can take the keys.
+For the brightness and volume keys, select **Allow the brightness and volume keys…** and allow the app in Accessibility. Each new version has a new signature, so macOS can ask again. Quit BetterDisplay first, because it can take the keys.
 
 If the menu says **the monitor does not answer**, the hub or adapter probably blocks the commands (DDC/CI), or they are off in the menu of the monitor. Connect the monitor directly to the Mac.
 
