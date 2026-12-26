@@ -42,7 +42,9 @@ fn run() needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.U
         if refresh_at is .Some(at) && now_ms() >= at {
             refresh_at = .None
             controller.refresh(now_ms())
-            output_at = .Some(0)
+            // A new output keeps its own wait, because it can need more time.
+            if output_at is .None { output_at = .Some(0) }
+            changed = true
         }
         // Separate, because a new output must not touch the picture.
         if output_at is .Some(at) && now_ms() >= at {
