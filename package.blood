@@ -10,6 +10,10 @@ Package {
             "CG*", "CoreDisplay_DisplayCreateInfoDictionary", "IO*", "CF*", "AXIsProcessTrustedWithOptions"
             "objc_*", "class_*", "object_*", "sel_registerName"
             "NS*", "SMAppService"
+            "AudioObject*", "performSelectorOnMainThread:withObject:waitUntilDone:"
+            "alloc", "initWithFrame:", "setFrame:", "setAutoresizingMask:", "addSubview:", "setView:", "imageViewWithImage:"
+            "sliderWithValue:minValue:maxValue:target:action:", "doubleValue", "setDoubleValue:", "setDelegate:", "cell", "representedObject", "setRepresentedObject:"
+            "setAccessibilityLabel:", "numberWithUnsignedInt:"
             "sharedApplication", "setActivationPolicy:", "finishLaunching", "activateIgnoringOtherApps:"
             "nextEventMatchingMask:untilDate:inMode:dequeue:", "sendEvent:", "postEvent:atStart:"
             "otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"
@@ -24,6 +28,6 @@ Package {
             "openPanel", "runModal", "URL", "path"
             "mainAppService", "status", "registerAndReturnError:", "unregisterAndReturnError:"
         ]
-        macos: Link { frameworks: ["AppKit", "ApplicationServices", "CoreDisplay", "CoreFoundation", "CoreGraphics", "IOKit", "ServiceManagement"] }
+        macos: Link { frameworks: ["AppKit", "ApplicationServices", "CoreAudio", "CoreDisplay", "CoreFoundation", "CoreGraphics", "IOKit", "ServiceManagement"] }
     }
 }

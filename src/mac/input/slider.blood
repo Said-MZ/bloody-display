@@ -1,0 +1,109 @@
+/// Sliders in the menu. The event loop stops while a menu is open, so these callbacks change the monitor themselves.
+/// The app reads the sliders when the menu closes, and then its own state follows.
+namespace bloody.mac
+
+@derive(Copy)
+@repr(C) pub struct Rect { pub x: f64, pub y: f64, pub width: f64, pub height: f64 }
+
+/// `NSViewWidthSizable` in `NSView.h`.
+priv const WIDTH_SIZABLE: u64 = 2
+priv const HEIGHT: f64 = 28.0
+
+pub struct SliderSpec {
+    pub name: str
+    /// The name of an SF Symbol.
+    pub symbol: str
+    /// The display ID or the port. The callback gets it as the tag.
+    pub target: i64
+    pub value: u32
+    pub min: u32
+    pub max: u32
+    pub action: Selector
+}
+
+/// The slider keeps the last value that the monitor got, as its represented object.
+pub fn make_slider(item: Obj, spec: SliderSpec, receiver: Obj) -> Obj needs { Cocoa, Kernel } {
+    let row = Cocoa.init_view(Cocoa.alloc(Cocoa.view_class()), Rect { x: 0.0, y: 0.0, width: 240.0, height: HEIGHT })
+    Cocoa.set_resizing(row, WIDTH_SIZABLE)
+    let slider = Cocoa.slider(Cocoa.slider_class(), spec.value.to_f64(), spec.min.to_f64(), spec.max.to_f64(), receiver, spec.action)
+    Cocoa.set_frame(slider, Rect { x: 42.0, y: 4.0, width: 184.0, height: 20.0 })
+    Cocoa.set_resizing(slider, WIDTH_SIZABLE)
+    Cocoa.set_tag(slider, spec.target)
+    Cocoa.set_label(slider, text(spec.name))
+    remember(slider, slider_value(slider))
+    if Cocoa.symbol(Cocoa.image_class(), text(spec.symbol), text(spec.name)) is .Some(image) {
+        let picture = Cocoa.image_view(Cocoa.image_view_class(), image)
+        Cocoa.set_frame(picture, Rect { x: 14.0, y: 4.0, width: 20.0, height: 20.0 })
+        Cocoa.add_view(row, picture)
+    }
+    Cocoa.add_view(row, slider)
+    Cocoa.set_view(item, row)
+    Kernel.release(row)
+    slider
+}
+
+pub fn slider_value(slider: Obj) -> u32 needs { Cocoa } { (Cocoa.double_value(slider) + 0.5).to_u32() }
+
+pub fn brightness_action() -> Selector needs { Cocoa } { Cocoa.selector(c"bloodyBrightness:") }
+pub fn volume_action() -> Selector needs { Cocoa } { Cocoa.selector(c"bloodyVolume:") }
+
+priv fn remember(slider: Obj, value: u32) needs { Cocoa } {
+    Cocoa.set_represented(Cocoa.cell(slider), Cocoa.u32_number(Cocoa.number_class(), value))
+}
+
+/// The old and the new value, or `None` when the slider did not move far enough.
+priv fn moved(slider: Obj) -> Option<(u32, u32)> needs { Cocoa } {
+    let old = Cocoa.u32_value(Cocoa.represented(Cocoa.cell(slider)))
+    let new = slider_value(slider)
+    if old == new { return .None }
+    remember(slider, new)
+    .Some((old, new))
+}
+
+/// Scales the table that is active now. The app writes the exact table when the menu closes.
+@c_fn("bloody_on_brightness")
+pub fn on_brightness(this: Obj, _cmd: Selector, sender: Option<Obj>) {
+    provide { Cocoa, Quartz, std.Unsafe } {
+        let .Some(slider) = sender else { return }
+        let .Some((old, new)) = moved(slider) else { return }
+        let id = Cocoa.tag(slider).to_u32()
+        let factor = new.to_f32() / old.to_f32()
+        write_tables(id, [v * factor for v in read_tables(id)])
+        post(Cocoa.extra_bytes(this)) { mut i => i.slid = true }
+    }
+}
+
+@c_fn("bloody_on_volume")
+pub fn on_volume(this: Obj, _cmd: Selector, sender: Option<Obj>) {
+    provide { Cocoa, Kernel, std.Unsafe, std.sys.Clock.Live } {
+        let .Some(slider) = sender else { return }
+        let .Some((_, new)) = moved(slider) else { return }
+        // The app sends the last value again when the menu closes, and reports a failure then.
+        let _ = try {
+            write_monitor_volume(Cocoa.tag(slider).to_u64(), new)?
+            true
+        } catch { bloody.core.Refused { .. } => false }
+        post(Cocoa.extra_bytes(this)) { mut i => i.slid = true }
+    }
+}
+
+/// Call it after each drawing of the menu, because the old slider is gone then.
+pub fn set_volume_slider(receiver: Obj, slider: Option<Obj>) needs { Cocoa, std.Unsafe } {
+    let control = slider ?? Obj { raw: 0 }
+    change(Cocoa.extra_bytes(receiver)) { mut i => i.volume_slider = control }
+}
+
+/// `menuWillOpen:` of `NSMenuDelegate`. The user can change the volume with the buttons of the monitor,
+/// and a slider at an old value would then make a loud jump.
+@c_fn("bloody_on_open")
+pub fn on_open(this: Obj, _cmd: Selector, _menu: Option<Obj>) {
+    provide { Cocoa, Kernel, std.Unsafe, std.sys.Clock.Live } {
+        let slider = Cocoa.extra_bytes(this).read().volume_slider
+        if slider.raw == 0 { return }
+        let .Some(r) = read_monitor_volume(Cocoa.tag(slider).to_u64()) else { return }
+        if r.now == slider_value(slider) { return }
+        Cocoa.set_double_value(slider, r.now.to_f64())
+        remember(slider, r.now)
+        post(Cocoa.extra_bytes(this)) { mut i => i.slid = true }
+    }
+}

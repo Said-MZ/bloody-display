@@ -1,0 +1,47 @@
+/// The audio output of the Mac, and the volume of the monitor that plays it.
+namespace bloody.mac
+
+/// `AudioObjectPropertyAddress` in `AudioHardwareBase.h`. The codes are four letters each.
+@derive(Copy)
+@repr(C) pub struct Property { pub selector: u32, pub scope: u32, pub element: u32 }
+
+priv const SYSTEM: u32 = 1
+priv const GLOBAL: u32 = 0x676C_6F62 // 'glob'
+priv const OUTPUT: u32 = 0x6F75_7470 // 'outp'
+priv const DEFAULT_OUTPUT: Property = Property { selector: 0x644F_7574, scope: GLOBAL, element: 0 } // 'dOut'
+priv const OUTPUT_NAME: Property = Property { selector: 0x6C6E_616D, scope: GLOBAL, element: 0 } // 'lnam'
+priv const VOLUME: u32 = 0x766F_6C6D // 'volm'
+
+pub layer MonitorSpeaker: bloody.core.Speaker needs { Audio, Kernel, Cocoa, std.sys.Clock } {
+    fn output() -> Option<str> {
+        let id: u32 = 0
+        let size: u32 = 4
+        if Audio.read_id(SYSTEM, DEFAULT_OUTPUT, 0, .None, mut size, mut id) != 0 || id == 0 { return .None }
+        // Element 0 is the main control. Some outputs have only one for each channel.
+        for element in 0..3 {
+            if Audio.has(id, Property { selector: VOLUME, scope: OUTPUT, element: element.to_u32() }) != 0 { return .None }
+        }
+        let copied: Option<Obj> = .None
+        size = 8
+        if Audio.read_object(id, OUTPUT_NAME, 0, .None, mut size, mut copied) != 0 { return .None }
+        let .Some(name) = copied else { return .None }
+        defer Kernel.release(name)
+        with_pool() { .Some(text_of(name)) }
+    }
+
+    fn read_volume(port: u64) -> Option<bloody.core.Reading> { read_monitor_volume(port) }
+
+    fn write_volume(port: u64, value: u32) fails { bloody.core.Refused } { write_monitor_volume(port, value)? }
+}
+
+/// Calls `on_output` when the user or macOS selects another output.
+pub fn watch_output(receiver: Obj) needs { Audio, Callbacks } {
+    let _ = Audio.listen(SYSTEM, DEFAULT_OUTPUT, Callbacks.on_output(), receiver)
+}
+
+/// macOS calls this on its own thread, so it only sends a message to the main thread.
+@c_fn("bloody_on_output")
+pub fn on_output(_object: u32, _count: u32, _properties: Option<std.ffi.Ptr<u8>>, receiver: Obj) -> i32 {
+    provide { Cocoa, std.Unsafe } { Cocoa.on_main(receiver, output_action(), .None, false) }
+    0
+}
