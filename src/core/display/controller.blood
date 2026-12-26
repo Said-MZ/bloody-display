@@ -50,11 +50,10 @@ pub fn Controller.refresh(mut controller: Controller, now_ms: u64)
     controller.displays = Screens.list()
     controller.apply_dimming()
     for index in 0..controller.displays.len() {
-        if !controller.displays[index].built_in {
-            let id      = controller.displays[index].id
-            let monitor = controller.displays[index].monitor
-            controller.apply_automatically(id, monitor, now_ms)
-        }
+        if controller.displays[index].built_in { continue }
+        let id      = controller.displays[index].id
+        let monitor = controller.displays[index].monitor
+        controller.apply_automatically(id, monitor, now_ms)
     }
 }
 

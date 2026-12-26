@@ -1,0 +1,34 @@
+/// `style FILE...` lists the style problems of each file.
+namespace style
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } { run() }
+
+/// Separate, because a test cannot call `main`. Returns the exit code.
+priv fn run() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let failed     = false
+    let index: u64 = 0
+    while std.sys.Env.arg(index) is .Some(path) {
+        if !is_clean(path) { failed = true }
+        index += 1
+    }
+    if failed { 1 } else { 0 }
+}
+
+priv fn is_clean(path: str) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        let problems = problems_in(std.sys.Fs.read_text(path)?)
+        for problem in problems {
+            std.sys.Stdio.eprintln("$path:${problem.line}: ${problem.message}")
+        }
+        problems.is_empty()
+    } catch {
+        std.sys.IoError { path: at, kind } => {
+            std.sys.Stdio.eprintln("cannot use $at: $kind")
+            false
+        }
+        std.Malformed { .. } => {
+            std.sys.Stdio.eprintln("$path: not text")
+            false
+        }
+    }
+}

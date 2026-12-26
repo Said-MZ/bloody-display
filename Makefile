@@ -2,19 +2,21 @@ BLOOD ?= $(shell command -v blood || echo $(HOME)/.blood/bin/blood)
 APP := build/Bloody Display.app
 PROGRAM := $(APP)/Contents/MacOS/BloodyDisplay
 
-.PHONY: check test test-hardware app package run clean format format-check
+.PHONY: check test test-hardware style app package run clean format format-check
 
 check:
 	$(BLOOD) check
 	$(BLOOD) lint
-	cd tools/format && $(BLOOD) check && $(BLOOD) lint
+	cd tools && $(BLOOD) check && $(BLOOD) lint
 
 test:
 	$(BLOOD) test --skip-tag hardware
-	cd tools/format && $(BLOOD) test
+	cd tools && $(BLOOD) test
+
+SOURCES := find package.blood src tests tools -type f -name '*.blood'
 
 # Our own formatter, until Blood has one. tools/format/README.md tells how to delete it.
-FORMAT = cd tools/format && $(BLOOD) build -o ../../build/format && cd ../.. && find package.blood src tests tools -type f -name '*.blood' -exec build/format $(1) {} +
+FORMAT = cd tools && $(BLOOD) build format.main -o ../build/format && cd .. && $(SOURCES) -exec build/format $(1) {} +
 format:
 	mkdir -p build
 	$(call FORMAT)
@@ -22,6 +24,12 @@ format:
 format-check:
 	mkdir -p build
 	$(call FORMAT,--check)
+
+# Problems that only a person can fix. It reads the indent, so run `make format` first.
+style:
+	mkdir -p build
+	cd tools && $(BLOOD) build style.main -o ../build/style
+	$(SOURCES) -exec build/style {} +
 
 # Needs an external display. The screen gets darker, then goes black for a moment.
 # One test at a time, because they share the screen. No cache, because a screen is not a pure function.

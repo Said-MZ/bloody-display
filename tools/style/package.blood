@@ -1,0 +1,7 @@
+/// Finds style problems that only a person can fix. `README.md` has the rules.
+Package {
+    name:  "style"
+    entry: "style.main"
+    caps:  [.Env, .Fs, .Stdio]
+    deps:  [Dep { name: "format", source: .Path { path: "../format" }, caps: [.Env, .Fs, .Stdio] }]
+}

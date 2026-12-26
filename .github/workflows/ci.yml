@@ -17,5 +17,6 @@ jobs:
           sh "$RUNNER_TEMP/install.sh" --version 0.0.23
       - run: make check
       - run: make format-check
+      - run: make style
       - run: make test
       - run: make app

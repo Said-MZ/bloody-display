@@ -1,0 +1,118 @@
+/// Functions must be short and flat.
+namespace style
+
+/// The limit of ESLint and SwiftLint.
+priv const MAX_LINES:      u64      = 50
+/// The limit of RuboCop.
+priv const MAX_DEPTH:      u64      = 3
+/// A loop with a smaller condition is clear enough. The limit of RuboCop.
+priv const MIN_LATE_LINES: u64      = 3
+priv const CONTROL:        [str; 6] = ["if", "for", "while", "loop", "match", "else"]
+priv const LOOPS:          [str; 3] = ["for", "while", "loop"]
+
+/// Lines between the braces of a function or a test, without comments and blank lines.
+priv fn long_functions(lines: Vec<format.Line>) -> Vec<Problem> {
+    let problems: Vec<Problem> = []
+    for start in 0..lines.len() {
+        if !is_function(lines[start]) { continue }
+        let count = code_lines(lines, body_of(lines, start))
+        if count > MAX_LINES {
+            let message = "the function has $count lines, and the limit is $MAX_LINES"
+            problems.push(Problem { line: start + 1, message })
+        }
+    }
+    problems
+}
+
+/// Blocks of `if`, `for` and similar that contain each other. A block on one line does not count.
+priv fn deep_blocks(lines: Vec<format.Line>) -> Vec<Problem> {
+    let problems: Vec<Problem> = []
+    let open:     Vec<u64>     = []
+    for index in 0..lines.len() {
+        let line = lines[index]
+        if line.words.is_empty() { continue }
+        while !open.is_empty() && open[open.len() - 1] >= line.indent { let _ = open.pop() ?? 0 }
+        if !opens_block(line) || !line.words.any({ word => is_one_of(word.text, CONTROL) }) {
+            continue
+        }
+        open.push(line.indent)
+        if open.len() == MAX_DEPTH + 1 {
+            let message = "more than $MAX_DEPTH blocks contain each other"
+            problems.push(Problem { line: index + 1, message })
+        }
+    }
+    problems
+}
+
+/// Loops with only one large `if` in them. `continue` makes these flat.
+priv fn late_exits(lines: Vec<format.Line>) -> Vec<Problem> {
+    let problems: Vec<Problem> = []
+    for start in 0..lines.len() {
+        if !opens_block(lines[start]) || !is_one_of(lines[start].words[0].text, LOOPS) { continue }
+        let loop_end = body_of(lines, start).end
+        let first    = start + 1
+        while first < loop_end && !is_code(lines[first]) { first += 1 }
+        if first >= loop_end || lines[first].words[0].text != "if" { continue }
+        let body = body_of(lines, first)
+        // An `else` ends with another line than a single brace.
+        if body.end + 1 != loop_end || lines[body.end].words.len() != 1 { continue }
+        if code_lines(lines, body) >= MIN_LATE_LINES {
+            let message = "use `continue` instead of an `if` around the whole loop"
+            problems.push(Problem { line: first + 1, message })
+        }
+    }
+    problems
+}
+
+/// The lines after the line with the open brace, up to the line with the closing one.
+@derive(Copy)
+priv struct Body { start: u64, end: u64 }
+
+/// Empty when the block has only one line.
+priv fn body_of(lines: Vec<format.Line>, first: u64) -> Body {
+    let indent = lines[first].indent
+    let start  = first
+    // The brace of a long header is on a later line.
+    while !opens_block(lines[start]) {
+        start        += 1
+        let is_header = start < lines.len()
+            && !lines[start].words.is_empty()
+            && lines[start].indent >= indent
+        if !is_header || (lines[start].indent == indent && !continues_header(lines[start])) {
+            return Body { start: first, end: first }
+        }
+    }
+    start  += 1
+    let end = start
+    while end < lines.len() && (lines[end].words.is_empty() || lines[end].indent > indent) {
+        end += 1
+    }
+    Body { start, end: std.num.min(end, lines.len() - 1) }
+}
+
+/// The last lines of a header start with `)` or are only a brace.
+priv fn continues_header(line: format.Line) -> bool {
+    line.words[0].text.starts_with(")") || line.words[0].text == "{"
+}
+
+priv fn code_lines(lines: Vec<format.Line>, body: Body) -> u64 {
+    let count: u64 = 0
+    for index in body.start..body.end { if is_code(lines[index]) { count += 1 } }
+    count
+}
+
+priv fn is_code(line: format.Line) -> bool {
+    !line.words.is_empty() && !line.words[0].text.starts_with("//")
+}
+
+priv fn opens_block(line: format.Line) -> bool {
+    if !is_code(line) { return false }
+    line.words[format.code_len(line) - 1].text == "{"
+}
+
+priv fn is_function(line: format.Line) -> bool {
+    if !is_code(line) { return false }
+    line.words[0].text == "test" || line.words.any({ word => word.text == "fn" && word.depth == 0 })
+}
+
+priv fn is_one_of(word: str, words: [str]) -> bool { words.any({ one => one == word }) }
