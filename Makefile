@@ -1,0 +1,32 @@
+BLOOD ?= $(shell command -v blood || echo $(HOME)/.blood/bin/blood)
+APP := build/Bloody Display.app
+PROGRAM := $(APP)/Contents/MacOS/BloodyDisplay
+
+.PHONY: check test test-hardware app run clean
+
+check:
+	$(BLOOD) check
+	$(BLOOD) lint
+
+test:
+	$(BLOOD) test --skip-tag hardware
+
+# Needs an external display. The screen gets darker, then goes black for a moment.
+# One test at a time, because they share the screen. No cache, because a screen is not a pure function.
+# The volume tests run before the tests that restart the connection, because the monitor can lose commands after that.
+HARDWARE_TESTS := "reads the external" "screen data belongs" "dimming writes" "volume command" "sliders change" "trial mode" "current screen data"
+test-hardware:
+	for name in $(HARDWARE_TESTS); do BLOOD_NO_VERDICT_CACHE=1 $(BLOOD) test --tag hardware -k "$$name" || exit 1; done
+
+# The signature is ad-hoc, because the project has no Apple developer account.
+app:
+	mkdir -p "$(APP)/Contents/MacOS"
+	cp support/Info.plist "$(APP)/Contents/Info.plist"
+	$(BLOOD) build -o "$(PROGRAM)"
+	codesign --force --sign - "$(APP)"
+
+run: app
+	open "$(APP)"
+
+clean:
+	rm -rf build

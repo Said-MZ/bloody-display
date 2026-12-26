@@ -1,0 +1,19 @@
+/// The checks of the screen data.
+namespace bloody.core
+
+test "screen data survives a round trip through hexadecimal text" {
+    let data = good_data(3)
+    let text = "\n${data.to_hex()} \n"
+    assert ScreenData.parse_file(std.bytes.of_str(text)) == .Some(data.clone())
+    assert ScreenData.parse_file(data.bytes()) == .Some(data.clone())
+    assert data.monitor() == LG
+}
+
+test "damaged screen data is refused" {
+    let bytes = good_data(3).bytes()
+    assert ScreenData.parse(bytes.view_of()[0..127]) is .None
+    bytes[30] = 1
+    assert ScreenData.parse(bytes) is .None
+    assert ScreenData.parse([]) is .None
+    assert ScreenData.parse_file(std.bytes.of_str("not hexadecimal")) is .None
+}

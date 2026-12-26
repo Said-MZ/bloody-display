@@ -1,0 +1,130 @@
+/// The brightness and volume keys. A keyboard tap sees each key before macOS does.
+namespace bloody.mac
+
+priv const MAX_WAITING_STEPS: i32 = 2
+priv const KEY_DOWN: u32 = 10
+priv const KEY_UP: u32 = 11
+/// `NX_SYSDEFINED` in `IOLLEvent.h`. Media keys arrive with this type.
+priv const SYSTEM_DEFINED: u32 = 14
+/// `kCGEventTapDisabledByTimeout` and `kCGEventTapDisabledByUserInput` in `CGEventTypes.h`.
+priv const TAP_STOPPED: u32 = 0xFFFF_FFFE
+/// `kCGKeyboardEventAutorepeat` and `kCGKeyboardEventKeycode` in `CGEventTypes.h`.
+priv const REPEAT_FIELD: u32 = 8
+priv const KEY_CODE_FIELD: u32 = 9
+
+@derive(Copy, Eq, Show)
+pub enum Key { BrightnessUp, BrightnessDown, VolumeUp, VolumeDown, Mute }
+
+@derive(Copy, Eq, Show)
+pub enum Phase { Down, Repeat, Up }
+
+@derive(Copy, Eq, Show)
+pub struct KeyPress { pub key: Key, pub phase: Phase }
+
+/// Media keys arrive as a system event with subtype 8, `NX_SUBTYPE_AUX_CONTROL_BUTTONS` in `IOLLEvent.h`.
+/// The key numbers are `NX_KEYTYPE_SOUND_UP`, `_SOUND_DOWN`, `_BRIGHTNESS_UP`, `_BRIGHTNESS_DOWN` and `_MUTE` in `ev_keymap.h`.
+/// Apple does not document the bit positions. They come from MonitorControl/MediaKeyTap.
+pub fn KeyPress.from_media_key(subtype: i16, data: i64) -> Option<KeyPress> {
+    if subtype != 8 { return .None }
+    let key: Key = match (data & 0xFFFF_0000) >> 16 {
+        0 => .VolumeUp
+        1 => .VolumeDown
+        2 => .BrightnessUp
+        3 => .BrightnessDown
+        7 => .Mute
+        _ => return .None
+    }
+    let phase: Phase = if ((data & 0xFF00) >> 8) != 0x0A { .Up } else if (data & 1) != 0 { .Repeat } else { .Down }
+    .Some(KeyPress { key, phase })
+}
+
+/// Some keyboards send normal key codes. The volume codes are `kVK_VolumeUp`, `kVK_VolumeDown` and `kVK_Mute` in
+/// `Events.h`. The brightness codes come from MonitorControl/MediaKeyTap.
+pub fn KeyPress.from_key_code(code: i64, phase: Phase) -> Option<KeyPress> {
+    let key: Key = match code {
+        0x48 => .VolumeUp
+        0x49 => .VolumeDown
+        0x4A => .Mute
+        144 => .BrightnessUp
+        145 => .BrightnessDown
+        _ => return .None
+    }
+    .Some(KeyPress { key, phase })
+}
+
+/// `None` until the user allows the app in Accessibility.
+pub fn start_key_tap(receiver: Obj) -> Option<Obj> needs { Quartz, Kernel, Cocoa, Callbacks } {
+    if !Quartz.is_trusted(.None) { return .None }
+    let one: u64 = 1
+    let mask = (one << KEY_DOWN) | (one << KEY_UP) | (one << SYSTEM_DEFINED)
+    // A session tap, in front of the other taps, that can remove events.
+    let .Some(tap) = Quartz.create_tap(1, 0, 0, mask, Callbacks.on_key(), Cocoa.extra_bytes(receiver)) else { return .None }
+    let .Some(source) = Kernel.make_source(.None, tap, 0) else { return .None }
+    // Without the second mode, an open menu delays every key press. `kCFRunLoopCommonModes` had no effect as text.
+    with_pool() {
+        Kernel.add_source(Kernel.main_run_loop(), source, text(DEFAULT_MODE))
+        Kernel.add_source(Kernel.main_run_loop(), source, text("NSEventTrackingRunLoopMode"))
+    }
+    Kernel.release(source)
+    .Some(tap)
+}
+
+/// Shows the macOS window that asks for the Accessibility permission.
+pub fn ask_for_keys() needs { Quartz, Cocoa } {
+    with_pool() {
+        let yes = Cocoa.number(Cocoa.number_class(), true)
+        let _ = Quartz.is_trusted(.Some(Cocoa.dictionary(Cocoa.dictionary_class(), yes, text("AXTrustedCheckOptionPrompt"))))
+    }
+}
+
+/// Removes a key from macOS only when the app controls its target.
+@c_fn("bloody_on_key")
+pub fn on_key(_proxy: Option<std.ffi.Ptr<u8>>, kind: u32, event: Obj, inbox: std.ffi.MutPtr<Inbox>) -> Option<Obj> {
+    provide { Cocoa, Quartz, std.Unsafe } {
+        if kind >= TAP_STOPPED {
+            post(inbox) { mut i => i.tap_stopped = true }
+            return .Some(event)
+        }
+        let decoded = with_pool() { press_of(kind, event) }
+        let .Some(press) = decoded else { return .Some(event) }
+        let display = external_display_at(Quartz.event_location(event))
+        let .Some(next) = inbox.read().after(press, display) else { return .Some(event) }
+        if press.phase != .Up { post(inbox) { mut i => i = next } }
+        .None
+    }
+}
+
+/// `None` when macOS must handle the key. `display` is the external display under the pointer.
+pub fn Inbox.after(inbox: Inbox, press: KeyPress, display: Option<u32>) -> Option<Inbox> {
+    match press.key {
+        .BrightnessUp | .BrightnessDown => {
+            let .Some(id) = display else { return .None }
+            let by: i32 = if press.key == .BrightnessUp { 1 } else { -1 }
+            .Some(Inbox { steps: inbox.steps + by, step_display: id, ..inbox })
+        }
+        _ if !inbox.owns_volume => .None
+        .VolumeUp | .VolumeDown => {
+            // The loop stops while a menu is open. Many waiting steps would become one loud jump.
+            let by: i32 = if press.key == .VolumeUp { 1 } else { -1 }
+            .Some(Inbox { volume_steps: std.num.clamp(inbox.volume_steps + by, -MAX_WAITING_STEPS, MAX_WAITING_STEPS), ..inbox })
+        }
+        // A held key must not switch mute on and off.
+        .Mute => .Some(Inbox { mutes: inbox.mutes + if press.phase == .Down { 1 } else { 0 }, ..inbox })
+    }
+}
+
+priv fn external_display_at(point: Point) -> Option<u32> needs { Quartz } {
+    let ids: Vec<u32> = [0]
+    let count: u32 = 0
+    let _ = Quartz.at_point(point, 1, mut ids, mut count)
+    if count == 0 || Quartz.is_built_in(ids[0]) != 0 { .None } else { .Some(ids[0]) }
+}
+
+priv fn press_of(kind: u32, event: Obj) -> Option<KeyPress> needs { Cocoa, Quartz } {
+    if kind == SYSTEM_DEFINED {
+        let .Some(e) = Cocoa.event_from(Cocoa.event_class(), event) else { return .None }
+        return KeyPress.from_media_key(Cocoa.event_subtype(e), Cocoa.event_data(e))
+    }
+    let phase: Phase = if kind != KEY_DOWN { .Up } else if Quartz.event_field(event, REPEAT_FIELD) != 0 { .Repeat } else { .Down }
+    KeyPress.from_key_code(Quartz.event_field(event, KEY_CODE_FIELD), phase)
+}

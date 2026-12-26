@@ -1,0 +1,17 @@
+/// Starts the app when the user logs in.
+namespace bloody.mac
+
+/// `SMAppServiceStatusEnabled` in `SMAppService.h`.
+priv const LOGIN_ENABLED: i64 = 1
+
+pub fn opens_at_login() -> bool needs { Cocoa } {
+    with_pool() { Cocoa.login_status(Cocoa.login_item(Cocoa.login_class())) == LOGIN_ENABLED }
+}
+
+/// False when macOS refuses.
+pub fn set_opens_at_login(on: bool) -> bool needs { Cocoa } {
+    with_pool() {
+        let item = Cocoa.login_item(Cocoa.login_class())
+        if on { Cocoa.register_login(item, .None) } else { Cocoa.unregister_login(item, .None) }
+    }
+}

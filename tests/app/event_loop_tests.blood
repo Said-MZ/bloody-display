@@ -1,0 +1,8 @@
+/// The timing of the event loop.
+namespace bloody.app
+
+test "the event loop wakes for the first planned work" {
+    assert wait_ms(1_000, [.None, .None], 5_000) == 5_000
+    assert wait_ms(1_000, [.Some(1_500), .Some(1_200)], 5_000) == 200
+    assert wait_ms(1_000, [.Some(900), .None], 5_000) == 0
+}

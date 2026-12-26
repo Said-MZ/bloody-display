@@ -1,0 +1,40 @@
+/// What each key does.
+namespace bloody.mac
+
+test "keys are recognized in both forms" {
+    assert KeyPress.from_media_key(8, 0x2_0A00) == .Some(KeyPress { key: .BrightnessUp, phase: .Down })
+    assert KeyPress.from_media_key(8, 0x3_0B00) == .Some(KeyPress { key: .BrightnessDown, phase: .Up })
+    assert KeyPress.from_media_key(8, 0x7_0A01) == .Some(KeyPress { key: .Mute, phase: .Repeat })
+    assert KeyPress.from_media_key(8, 0x0_0A00) == .Some(KeyPress { key: .VolumeUp, phase: .Down })
+    assert KeyPress.from_media_key(8, 0x10_0A00) is .None
+    assert KeyPress.from_media_key(7, 0x2_0A00) is .None
+    assert KeyPress.from_key_code(0x49, .Down) == .Some(KeyPress { key: .VolumeDown, phase: .Down })
+    assert KeyPress.from_key_code(0, .Down) is .None
+}
+
+const EMPTY: Inbox = Inbox {
+    tag: 0, steps: 0, step_display: 0, screens_changed: false, woke: false, tap_stopped: false, volume_steps: 0, mutes: 0
+    output_changed: false, slid: false, owns_volume: true, volume_slider: Obj { raw: 0 }
+}
+
+fn down(key: Key) -> KeyPress { KeyPress { key, phase: .Down } }
+
+test "macOS keeps the keys that the app has no target for" {
+    assert EMPTY.after(down(.BrightnessUp), .None) is .None
+    let silent = Inbox { owns_volume: false, ..EMPTY }
+    assert silent.after(down(.VolumeUp), .Some(2)) is .None && silent.after(down(.Mute), .Some(2)) is .None
+    let .Some(next) = silent.after(down(.BrightnessDown), .Some(2)) else { return assert false }
+    assert next.steps == -1 && next.step_display == 2
+}
+
+test "waiting volume keys never become a loud jump" {
+    let inbox = EMPTY
+    for _ in 0..10 { inbox = inbox.after(down(.VolumeUp), .None) ?? EMPTY }
+    assert inbox.volume_steps == 2
+}
+
+test "a held mute key counts once" {
+    let .Some(first) = EMPTY.after(down(.Mute), .None) else { return assert false }
+    let .Some(held) = first.after(KeyPress { key: .Mute, phase: .Repeat }, .None) else { return assert false }
+    assert held.mutes == 1
+}

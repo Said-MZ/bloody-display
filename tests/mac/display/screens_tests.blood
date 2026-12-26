@@ -1,0 +1,39 @@
+/// The displays and their modes. The tests with the tag `hardware` need an external display.
+namespace bloody.mac
+
+test "a mode that macOS does not mark as safe is hidden" {
+    let raw: Vec<u8> = Vec.filled<u8>(0xD4, 0)
+    raw[0] = 101
+    raw[0x09] = 0x0A
+    raw[0xBE] = 100
+    raw[0xC0] = 3
+    let .Some(m) = decode_mode(raw) else { return assert false }
+    assert m.number == 101 && m.mode.width == 2560 && m.mode.hz == 100
+    raw[0xC0] = 1
+    assert decode_mode(raw) is .None
+}
+
+@tag("hardware")
+test "reads the external display without a change" {
+    provide { Quartz, Cocoa, QuartzScreens } {
+        let d = external()?
+        assert d.current is .Some(_)
+        assert d.modes.len() > 1 && d.name != "Display ${d.id}"
+    }
+}
+
+/// The screen goes black for a moment, twice.
+@tag("hardware")
+test "a trial mode takes effect and the old mode comes back" {
+    provide { Quartz, Cocoa, QuartzScreens } {
+        let d = external()?
+        let .Some(before) = d.current else { return assert false }
+        let rates = d.rates()
+        let .Some(i) = rates.find_index({ m => m != before }) else { return assert false }
+        bloody.core.Screens.set_mode(d.id, rates[i], .Trial)?
+        let during = external()?.current
+        bloody.core.Screens.set_mode(d.id, before, .Trial)?
+        assert during == .Some(rates[i])
+        assert external()?.current == .Some(before)
+    }
+}

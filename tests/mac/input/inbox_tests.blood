@@ -1,0 +1,20 @@
+/// The memory that macOS callbacks and the event loop share.
+namespace bloody.mac
+
+test "a read empties the inbox but keeps what the callbacks need" {
+    provide { Cocoa, Callbacks, std.Unsafe } {
+        let receiver = make_receiver()
+        assert !take_inbox(receiver).slid
+        set_owns_volume(receiver, true)
+        set_volume_slider(receiver, .Some(receiver))
+        change(Cocoa.extra_bytes(receiver)) { mut i =>
+            i.tag = 3
+            i.slid = true
+        }
+        let first = take_inbox(receiver)
+        assert first.tag == 3 && first.slid
+        let second = take_inbox(receiver)
+        assert second.tag == 0 && !second.slid
+        assert second.owns_volume && second.volume_slider.raw == receiver.raw
+    }
+}
