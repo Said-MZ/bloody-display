@@ -27,8 +27,8 @@ layer Fake(): Desk, Speaker, Screens, ScreenLink, Dialog {
     fn change_room(f: fn(mut Room) -> ()) { std.sync.Shared.with_mutex(state, { mut r: Room => f(mut r) }) }
     fn set_monitor(volume: u32, max: u32) {
         std.sync.Shared.with_mutex(state, { mut r: Room =>
-                r.volume = volume
-            r.max = max
+            r.volume = volume
+            r.max    = max
         })
     }
     fn volume() -> u32 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u32 => r.volume })   }
@@ -41,7 +41,7 @@ layer Fake(): Desk, Speaker, Screens, ScreenLink, Dialog {
     }
     fn write_volume(port: u64, value: u32) fails { Refused } {
         let ok = std.sync.Shared.with_mutex(state, { (mut r: Room) -> bool =>
-                if r.refuses { return false }
+            if r.refuses { return false }
             r.volume  = value
             r.writes += 1
             true

@@ -52,10 +52,10 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
 
     fn list() -> Vec<Display> {
         std.sync.Shared.with_mutex(state, { (mut w: World) -> Vec<Display> =>
-                let out: Vec<Display> = [Display {
-                    id:      1, monitor: Monitor { vendor: 1, model: 1, serial: 1 }, name: "Built-in", built_in: true
-                    current: .None, modes: []
-                }]
+            let out: Vec<Display> = [Display {
+                id:      1, monitor: Monitor { vendor: 1, model: 1, serial: 1 }, name: "Built-in", built_in: true
+                current: .None, modes: []
+            }]
             if w.connected {
                 out.push(Display { id: 2, monitor: LG, name: "LG", built_in: false, current: .Some(w.mode), modes: [WIDE, SLOW, SMALL] })
                 if w.second is .Some(monitor) {
@@ -67,7 +67,7 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
     }
     fn set_mode(id: u32, mode: Mode, persistence: Persistence) fails { Refused } {
         let ok = std.sync.Shared.with_mutex(state, { (mut w: World) -> bool =>
-                if w.refuses { return false }
+            if w.refuses { return false }
             w.mode       = mode
             w.changed_id = id
             if w.lost_by_trial           { w.connected = false       }
@@ -82,18 +82,18 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
     fn port(id: u32)      -> Option<u64> { if id >= 2 { .Some(id.to_u64() - 2) } else { .None } }
     fn current(port: u64) -> Option<ScreenData> {
         std.sync.Shared.with_mutex(state, { (mut w: World) -> Option<ScreenData> =>
-                if port == 1 && w.second_works { .Some(good_data(9)) } else { w.active.clone() }
+            if port == 1 && w.second_works { .Some(good_data(9)) } else { w.active.clone() }
         })
     }
     fn override_with(port: u64, data: ScreenData) fails { Refused } {
         std.sync.Shared.with_mutex(state, { mut w: World =>
-                w.applied += 1
+            w.applied += 1
             if !w.ignores_override { w.active = .Some(data.clone()) }
         })
     }
     fn restore_factory(port: u64) fails { Refused } {
         std.sync.Shared.with_mutex(state, { mut w: World =>
-                w.active = .Some(good_data(1))
+            w.active = .Some(good_data(1))
             w.restored.push(port)
         })
     }
@@ -108,7 +108,7 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
     }
     fn reset() {
         std.sync.Shared.with_mutex(state, { mut w: World =>
-                w.level = 1.0
+            w.level   = 1.0
             w.resets += 1
         })
     }
@@ -118,14 +118,14 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
     }
     fn save(all: Vec<Saved>) -> bool {
         std.sync.Shared.with_mutex(state, { (mut w: World) -> bool =>
-                w.file = all.clone()
+            w.file = all.clone()
             true
         })
     }
 
     fn keep(question: str) -> bool {
         std.sync.Shared.with_mutex(state, { (mut w: World) -> bool =>
-                w.questions += 1
+            w.questions += 1
             w.answer
         })
     }
