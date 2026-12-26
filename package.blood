@@ -10,7 +10,7 @@ Package {
             "CG*", "CoreDisplay_DisplayCreateInfoDictionary", "IO*", "CF*", "AXIsProcessTrustedWithOptions"
             "objc_*", "class_*", "object_*", "sel_registerName"
             "NS*", "SMAppService"
-            "AudioObject*", "performSelectorOnMainThread:withObject:waitUntilDone:", "usleep"
+            "AudioObject*", "performSelectorOnMainThread:withObject:waitUntilDone:"
             "alloc", "initWithFrame:", "setFrame:", "setAutoresizingMask:", "addSubview:", "setView:", "imageViewWithImage:"
             "sliderWithValue:minValue:maxValue:target:action:", "doubleValue", "setDoubleValue:", "setDelegate:", "cell", "representedObject", "setRepresentedObject:"
             "setAccessibilityLabel:", "numberWithUnsignedInt:"

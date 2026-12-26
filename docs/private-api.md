@@ -37,7 +37,7 @@ The length is `0xD4`. displayplacer's `modes_D4` gives the first group. The seco
 | `0xC0` | UInt32 | The same flags as `CGDisplayMode.ioFlags`. Valid is 1 and safe is 2 in `IOGraphicsTypes.h` | Measured |
 | `0xC8`, `0xCC` | UInt32 | Width and height in pixels | Measured |
 
-`a trial mode takes effect and the old mode comes back` in `mac/hardware_tests.blood` depends on this layout. Run `make test-hardware` after each macOS update.
+`a trial mode takes effect and the old mode comes back` in `tests/mac/display/screens_tests.blood` depends on this layout. Run `make test-hardware` after each macOS update.
 
 ## Brightness and volume keys
 
