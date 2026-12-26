@@ -1,0 +1,23 @@
+/// Names that are not full words.
+namespace style
+
+priv fn lines_of(problems: Vec<Problem>) -> Vec<u64> { [problem.line for problem in problems] }
+
+test "a letter or a short form is a problem on its line" {
+    assert lines_of(short_names("let a = 1\nlet name = 2\nlet idx = 3\n")) == [1, 3]
+    assert short_names("f(b)")[0].message == "`f` is not a full word"
+}
+
+test "full words, coordinates, types and numbers are no problem" {
+    assert short_names("let index: Vec<u8> = f32.MAX + 1e3 + 0xA").is_empty()
+    assert short_names("Point { x: 0.0, y: 1.0 }\npub fn map<R>(value: R) {}").is_empty()
+}
+
+test "a name after a dot or an attribute belongs to somebody else" {
+    assert short_names("fn read(@ptr bytes: [u8]) { std.num.min(1, 2) }").is_empty()
+}
+
+test "strings and comments do not count" {
+    assert short_names("// a b\nlet name = \"a idx\" + c\"b\" + 'c'\n").is_empty()
+    assert lines_of(short_names("let text = \"\"\"\na\n\"\"\"\nb\n")) == [4]
+}

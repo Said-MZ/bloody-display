@@ -1,0 +1,2 @@
+/// The tools that check our own code. The app does not use them.
+Workspace { members: ["format", "style"], toolchain: "0.0.23" }

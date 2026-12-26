@@ -1,0 +1,71 @@
+/// Long functions, deep blocks and late exits.
+namespace style
+
+priv fn function_with(count: u64) -> str {
+    "fn name() {\n${std.text.repeat("    call()\n", count)}}\n"
+}
+
+test "only code lines count for the length" {
+    assert long_functions(format.scan(function_with(MAX_LINES))).is_empty()
+    assert lines_of(long_functions(format.scan(function_with(MAX_LINES + 1)))) == [1]
+    let text = std.text.replace(
+        function_with(MAX_LINES),
+        "fn name() {\n",
+        "fn name() {\n    // why\n\n"
+    )
+    assert long_functions(format.scan(text)).is_empty()
+}
+
+test "a header with more than one line belongs to its function" {
+    let body = std.text.repeat("    call()\n", MAX_LINES + 1)
+    let text = "priv fn name(\n    value: u8\n)\n    needs { Mac }\n{\n$body}\n"
+    assert lines_of(long_functions(format.scan(text))) == [1]
+    let list = "fn name()\n    needs {\n        Mac\n    }\n{\n$body}\n"
+    assert lines_of(long_functions(format.scan(list))) == [1]
+    let check = "test \"name\" {\n$body}\n"
+    assert lines_of(long_functions(format.scan(check))) == [1]
+}
+
+test "the line number counts the lines of a string" {
+    let text = "let text = \"\"\"\none\ntwo\n\"\"\"\n${function_with(MAX_LINES + 1)}"
+    assert lines_of(long_functions(format.scan(text))) == [5]
+}
+
+test "a declaration has no body" {
+    let calls = std.text.repeat("    call()\n", MAX_LINES + 1)
+    let text  = "service Mac {\n    fn one();\n    fn two();\n}\nlayer Fake {\n$calls}\n"
+    assert long_functions(format.scan(text)).is_empty()
+}
+
+test "the fourth block in another one is a problem" {
+    let three = "for item in items {\n    if item {\n        match item {\n            .One => call()"
+    assert deep_blocks(format.scan("$three\n        }\n    }\n}\n")).is_empty()
+    let four = "$three\n            .Two => if item {\n                call()\n            }\n"
+    assert lines_of(deep_blocks(format.scan(four))) == [5]
+}
+
+test "a block with a long header counts too" {
+    let start = "for one in all {\n    if one\n        && two\n    {\n        for three in one {\n"
+    let text  = "$start            if four {\n                call()\n            }\n"
+    assert lines_of(deep_blocks(format.scan(text))) == [6]
+}
+
+test "an else does not make its block deeper" {
+    let text = "if one {\n    call()\n} else {\n    if two {\n        call()\n    }\n}\n"
+    assert deep_blocks(format.scan(text)).is_empty()
+    let start = "if one {\n    if two {\n        call()\n    } else {\n        if three {\n"
+    let deep  = "$start            if four {\n                call()\n            }\n"
+    assert lines_of(deep_blocks(format.scan(deep))) == [6]
+}
+
+test "a loop with one large condition must use continue" {
+    let calls = std.text.repeat("        call()\n", MIN_LATE_LINES)
+    let start = "for item in items {\n    if item {\n$calls    }"
+    assert lines_of(late_exits(format.scan("$start\n}\n"))) == [2]
+    assert late_exits(format.scan("$start\n    call()\n}\n")).is_empty()
+    assert late_exits(format.scan("$start else {\n        call()\n    }\n}\n")).is_empty()
+    let long = "while one\n    && two\n{\n    if item {\n$calls    }\n}\n"
+    assert lines_of(late_exits(format.scan(long))) == [4]
+    let short = "for item in items {\n    if item {\n        call()\n    }\n}\n"
+    assert late_exits(format.scan(short)).is_empty()
+}

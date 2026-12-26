@@ -1,7 +1,6 @@
 /// Formats Blood code until Blood has its own `blood fmt`. `README.md` tells how to delete it.
 Package {
-    name:      "format"
-    entry:     "format.main"
-    toolchain: "0.0.23"
-    caps:      [.Env, .Fs, .Stdio]
+    name:  "format"
+    entry: "format.main"
+    caps:  [.Env, .Fs, .Stdio]
 }

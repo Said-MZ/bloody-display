@@ -70,28 +70,28 @@ priv fn pieces_of(text: str) -> Vec<str> {
     let pieces: Vec<str> = []
     for line in scan(text) {
         if line.words.is_empty() { continue }
-        for word in line.words {
-            let source    = Source { text: word.text.clone(), bytes: std.bytes.of_str(word.text) }
-            let from: u64 = 0
-            let at:   u64 = 0
-            while at < source.bytes.len() {
-                let end = if word.text[at..].starts_with("//") {
-                    source.bytes.len()
-                } else {
-                    source.piece_end(at)
-                }
-                if end == at + 1 && (is_bracket(source.bytes[at]) || source.bytes[at] == ',') {
-                    if from < at { pieces.push(word.text[from..at].clone()) }
-                    pieces.push(word.text[at..end].clone())
-                    from = end
-                }
-                at = end
-            }
-            if from < at { pieces.push(word.text[from..at].clone()) }
-        }
+        for word in line.words { push_pieces(mut pieces, word.text) }
         pieces.push("\n")
     }
     pieces
+}
+
+/// Cuts a word around each bracket and comma that is not in a string or a comment.
+priv fn push_pieces(mut pieces: Vec<str>, word: str) {
+    let source    = Source { text: word.clone(), bytes: std.bytes.of_str(word) }
+    let from: u64 = 0
+    let at:   u64 = 0
+    while at < source.bytes.len() {
+        let is_comment = std.text.matches_at(word, at, "//")
+        let end        = if is_comment { source.bytes.len() } else { source.piece_end(at) }
+        if end == at + 1 && (is_bracket(source.bytes[at]) || source.bytes[at] == ',') {
+            if from < at { pieces.push(word[from..at].clone()) }
+            pieces.push(word[at..end].clone())
+            from = end
+        }
+        at = end
+    }
+    if from < at { pieces.push(word[from..at].clone()) }
 }
 
 /// Keeps one blank line between two parts, and none at the start or the end of a block.
@@ -171,8 +171,11 @@ priv fn has_open_bracket(line: Line) -> bool {
 
 priv fn ends_header(line: Line) -> bool {
     if line.words.is_empty() || !is_one_of(line.words[0].text, HEADERS) { return false }
-    let last = line.words[code_len(line) - 1]
-    last.text == "{" && last.depth == 0
+    let count   = code_len(line)
+    let last    = line.words[count - 1]
+    // The brace directly after `needs` or `fails` opens a list, not the body.
+    let is_list = count == 2 && (line.words[0].text == "needs" || line.words[0].text == "fails")
+    last.text == "{" && last.depth == 0 && !is_list
 }
 
 priv fn follow(mut open: Vec<u64>, word: Word, indent: u64) {

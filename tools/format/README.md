@@ -46,7 +46,7 @@ Before it writes, the tool checks that the new text has the same words in the sa
 
 ## Delete it when Blood has `blood fmt`
 
-1. Delete `tools/format/`.
-2. In the `Makefile`, delete the two `cd tools/format` lines, the `FORMAT` line with its comment, and the two `mkdir -p build` lines of `format` and `format-check`. Let `format` and `format-check` call `blood fmt` and `blood fmt --check`.
-3. Delete the row about the formatter in `docs/decisions.md`.
+1. Move `src/scan.blood` and its tests to `tools/style/`, because the style check uses them. Remove `format` from the `deps` there, and from `tools/workspace.blood`.
+2. Delete `tools/format/`.
+3. In the `Makefile`, delete the `FORMAT` line with its comment, and let `format` and `format-check` call `blood fmt` and `blood fmt --check`. Delete the row about the formatter in `docs/decisions.md`.
 4. Run `make format`. Blood's formatter can remove the columns.

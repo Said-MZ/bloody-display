@@ -1,0 +1,50 @@
+/// Names must be full words.
+namespace style
+
+/// Coordinates have no better name.
+priv const LETTERS:     [str; 2]  = ["x", "y"]
+priv const SHORT_FORMS: [str; 25] = [
+    "arg", "arr", "btn", "buf", "cfg", "cnt", "ctx", "cur", "ctrl", "dst", "elem", "err", "evt",
+    "idx", "img", "msg", "num", "obj", "prev", "ptr", "res", "ret", "src", "tmp", "val"
+]
+
+/// One letter, or a common short form. Strings and comments do not count.
+/// A name after a dot does not count, because its owner chose it. We check our own where we declare them.
+priv fn short_names(text: str) -> Vec<Problem> {
+    let source                 = format.Source { text: text.clone(), bytes: std.bytes.of_str(text) }
+    let problems: Vec<Problem> = []
+    let line:     u64          = 1
+    let at:       u64          = 0
+    while at < source.bytes.len() {
+        let end     = part_end(source, at)
+        let part    = text[at..end].clone()
+        let is_ours = at == 0 || (source.bytes[at - 1] != '.' && source.bytes[at - 1] != '@')
+        if is_ours && is_short(part) {
+            let message = "`$part` is not a full word"
+            problems.push(Problem { line, message })
+        }
+        for byte in source.bytes[at..end] { if byte == '\n' { line += 1 } }
+        at = end
+    }
+    problems
+}
+
+priv fn is_short(name: str) -> bool {
+    if name.len() == 1 { return std.text.is_ascii_lower(name.byte(0)) && !is_one_of(name, LETTERS) }
+    is_one_of(name, SHORT_FORMS)
+}
+
+/// The end of the comment, the string, the word or the single byte at `at`.
+priv fn part_end(source: format.Source, at: u64) -> u64 {
+    if std.text.matches_at(source.text, at, "//") {
+        return std.bytes.find_byte(source.bytes, at, source.bytes.len(), '\n')
+    }
+    let end = source.piece_end(at)
+    if end > at + 1 { return end }
+    while end < source.bytes.len() && is_name(source.bytes[at]) && is_name(source.bytes[end]) {
+        end += 1
+    }
+    end
+}
+
+priv fn is_name(byte: u8) -> bool { std.text.is_ascii_alnum(byte) || byte == '_' }

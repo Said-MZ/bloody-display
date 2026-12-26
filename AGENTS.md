@@ -18,6 +18,7 @@ make check           # type check and lint
 make test            # logic tests, no hardware
 make format          # formats all Blood files
 make format-check    # lists the files that are not formatted
+make style           # lists short names, long functions and deep blocks
 make test-hardware   # uses the real external screen: it gets darker and goes black for some seconds
 make app             # builds build/Bloody Display.app
 make package         # puts the app in build/BloodyDisplay.zip
@@ -48,7 +49,8 @@ Blood is new, so your memory of it is probably wrong. Do not write it from memor
 12. Search Blood's library with `blood map --sig` before you write a helper. Mark each item `priv` when no other file needs it.
 13. A native function that gives the app an object to release returns `Owned`. Write `defer x.release()` directly after it, or call `keep_until_exit` when macOS needs the object until the app ends. The compiler refuses a forgotten release. When C writes the object to a `mut` parameter, call `Owned.from_out` at once, because the compiler cannot check that step.
 14. Run `make format` before each commit. CI refuses a file with another format. A line has at most 100 characters. Shorten a comment or a string yourself, because the formatter cannot.
-15. Use full words for names: `controller`, not `c`. Known terms stay: `id`, `hz`, `x`, `y`, `min`, `max`.
+15. Use full words for names: `controller`, not `c`. Known terms stay: `id`, `hz`, `x`, `y`, `min`, `max`. `make style` finds most short names.
+16. Leave a loop or a function early, and do not nest. A function has at most 50 lines and 3 blocks in each other. `tools/style/README.md` has the rules.
 
 ## Work process
 

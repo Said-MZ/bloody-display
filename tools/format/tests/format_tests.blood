@@ -74,6 +74,11 @@ test "a closure with parameters gives one step" {
     assert format("let x = f(a &&\nb)\n")           == "let x = f(a &&\n    b)\n"
 }
 
+test "a list below needs is not the body" {
+    let text = "fn a()\n    needs {\n        B\n    }\n{\n    c()\n}\n"
+    assert format(text) == text
+}
+
 test "a closure after closing brackets gives one step" {
     let text = "a({ b =>\n    c\n}).d(0, { e =>\n    g\n})\n"
     assert format(text) == text

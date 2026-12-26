@@ -1,0 +1,25 @@
+/// The command against files in memory.
+namespace style
+
+priv fn run_with(args: Vec<str>) -> u8
+    needs { std.sys.Env, std.sys.Env.TestControl, std.sys.Fs, std.sys.Stdio }
+{
+    std.sys.Env.Test.clear_args()
+    for path in args { std.sys.Env.Test.push_arg(path) }
+    run()
+}
+
+test "one file with a problem makes the command fail" {
+    provide { std.sys.MemFs, std.sys.Stdio.Null, std.sys.Env.Test } {
+        std.sys.Fs.write_atomic("good.blood", "let name = 1\n")?
+        std.sys.Fs.write_atomic("bad.blood", "let a = 1\n")?
+        assert run_with(["good.blood"])              == 0
+        assert run_with(["bad.blood", "good.blood"]) == 1
+        assert run_with(["missing.blood"])           == 1
+    }
+}
+
+test "problems come in the order of their lines" {
+    let text = "for item in items {\n    if item {\n        a()\n        b()\n        c()\n    }\n}\n"
+    assert [problem.line for problem in problems_in(text)] == [2, 3, 4, 5]
+}
