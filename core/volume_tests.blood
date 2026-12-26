@@ -1,0 +1,141 @@
+/// The volume rules against a fake monitor.
+namespace bloody.core
+
+struct Room {
+    output: Option<str> = .Some("LG")
+    names: Vec<str> = ["LG"]
+    answers: bool = true
+    refuses: bool = false
+    volume: u32 = 40
+    writes: u64 = 0
+    messages: u64 = 0
+}
+
+service Desk {
+    fn change_room(f: fn(mut Room) -> ());
+    fn volume() -> u32;
+    fn writes() -> u64;
+    fn told() -> u64;
+}
+
+layer Fake(): Desk, Speaker, Screens, ScreenLink, Dialog {
+    let state: std.sync.Shared<std.sync.Mutex<Room>> = std.sync.Shared.new_mutex<Room>(Room {})
+
+    fn change_room(f: fn(mut Room) -> ()) { std.sync.Shared.with_mutex(state, { mut r: Room => f(mut r) }) }
+    fn volume() -> u32 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u32 => r.volume }) }
+    fn writes() -> u64 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u64 => r.writes }) }
+    fn told() -> u64 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u64 => r.messages }) }
+
+    fn output() -> Option<str> { std.sync.Shared.with_mutex(state, { (mut r: Room) -> Option<str> => r.output.clone() }) }
+    fn read_volume(port: u64) -> Option<Reading> {
+        std.sync.Shared.with_mutex(state, { (mut r: Room) -> Option<Reading> => if r.answers { .Some(Reading { now: r.volume, max: 100 }) } else { .None } })
+    }
+    fn write_volume(port: u64, value: u32) fails { Refused } {
+        let ok = std.sync.Shared.with_mutex(state, { (mut r: Room) -> bool =>
+            if r.refuses { return false }
+            r.volume = value
+            r.writes += 1
+            true
+        })
+        if !ok { fail Refused { code: 1 } }
+    }
+
+    fn list() -> Vec<Display> {
+        let names = std.sync.Shared.with_mutex(state, { (mut r: Room) -> Vec<str> => r.names.clone() })
+        let out: Vec<Display> = []
+        for name in names {
+            out.push(Display { id: out.len().to_u32() + 1, monitor: Monitor { vendor: 1, model: 2, serial: 3 }, name: name.clone(), built_in: false, current: .None, modes: [] })
+        }
+        out
+    }
+    fn set_mode(id: u32, mode: Mode, permanent: bool) fails { Refused } {}
+    fn end_trial() {}
+    fn port(id: u32) -> Option<u64> { .Some(id.to_u64()) }
+    fn current(port: u64) -> Option<ScreenData> { .None }
+    fn override_with(port: u64, data: ScreenData) fails { Refused } {}
+    fn restore_factory(port: u64) fails { Refused } {}
+    fn keep(question: str) -> bool { false }
+    fn tell(message: str) { std.sync.Shared.with_mutex(state, { mut r: Room => r.messages += 1 }) }
+}
+
+fn ready() -> Volume needs { Speaker, Screens, ScreenLink } {
+    let v = Volume.new()
+    v.refresh(0)
+    v
+}
+
+test "the volume starts at the value of the monitor and stops at both ends" {
+    provide { Fake } {
+        let v = ready()
+        assert v.percent() == 40 && Desk.writes() == 0
+        v.step(1, 0)
+        assert Desk.volume() == 44
+        v.step(20, 0)
+        assert Desk.volume() == 100
+        v.step(-30, 0)
+        assert Desk.volume() == 0 && Desk.writes() == 3
+    }
+}
+
+test "a change with the buttons of the monitor is the new start" {
+    provide { Fake } {
+        let v = ready()
+        Desk.change_room({ mut r => r.volume = 75 })
+        v.step(-1, 10_000)
+        assert Desk.volume() == 69
+    }
+}
+
+test "mute goes back to the old volume and a volume key ends mute" {
+    provide { Fake } {
+        let v = ready()
+        v.toggle_mute(0)
+        assert Desk.volume() == 0 && v.muted_from == .Some(40)
+        v.toggle_mute(10_000)
+        assert Desk.volume() == 40 && v.muted_from is .None
+        v.toggle_mute(10_000)
+        v.step(1, 20_000)
+        assert Desk.volume() == 44 && v.muted_from is .None
+    }
+}
+
+test "the app asks a silent monitor again and then stops" {
+    provide { Fake } {
+        Desk.change_room({ mut r => r.answers = false })
+        let v = ready()
+        v.step(1, 0)
+        assert v.reading is .None && Desk.writes() == 0 && v.next_check_ms() == .Some(2_000)
+        Desk.change_room({ mut r => r.answers = true })
+        assert !v.tick(1_999) && v.tick(2_000)
+        assert v.percent() == 40 && v.next_check_ms() is .None
+        Desk.change_room({ mut r => r.answers = false })
+        v.refresh(0)
+        for i in 1..5 { assert !v.tick(i * 2_000) }
+        assert v.next_check_ms() is .None
+    }
+}
+
+test "the app controls only the one monitor that plays the sound" {
+    provide { Fake } {
+        let v = ready()
+        Desk.change_room({ mut r => r.output = .None })
+        v.refresh(0)
+        assert v.port is .None
+        Desk.change_room({ mut r => { r.output = .Some("LG"); r.names = ["Dell", "LG"] } })
+        v.refresh(0)
+        assert v.port == .Some(2)
+        Desk.change_room({ mut r => r.names = ["LG", "LG"] })
+        v.refresh(0)
+        assert v.port is .None && v.reading is .None
+    }
+}
+
+test "a refused volume command gives one message" {
+    provide { Fake } {
+        let v = ready()
+        Desk.change_room({ mut r => r.refuses = true })
+        v.step(1, 0)
+        v.step(1, 0)
+        assert Desk.told() == 1 && v.reading is .None
+    }
+}

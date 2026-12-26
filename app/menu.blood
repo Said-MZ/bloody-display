@@ -8,6 +8,8 @@ pub enum Command {
     SaveShape { id: u32 },
     ImportShape { id: u32 },
     ForgetShape { id: u32 },
+    SetVolume { percent: u32 },
+    ToggleMute,
     AllowKeys,
     OpenAtLogin { on: bool },
     Quit,
@@ -24,7 +26,7 @@ pub struct Line {
 /// An empty title draws a separator.
 fn separator() -> Line { Line { title: "" } }
 
-pub fn menu_lines(c: bloody.core.Controller, has_keys: bool, at_login: bool) -> Vec<Line> {
+pub fn menu_lines(c: bloody.core.Controller, v: bloody.core.Volume, has_keys: bool, at_login: bool) -> Vec<Line> {
     let out: Vec<Line> = []
     for d in c.displays {
         out.push(Line { title: d.name.clone() })
@@ -34,7 +36,11 @@ pub fn menu_lines(c: bloody.core.Controller, has_keys: bool, at_login: bool) -> 
         if !d.built_in { out.push(shape_line(c, d)) }
         out.push(separator())
     }
-    if !has_keys { out.push(Line { title: "Allow the brightness keys…", command: .Some(.AllowKeys) }) }
+    if v.port is .Some(_) {
+        out.push(volume_line(v))
+        out.push(separator())
+    }
+    if !has_keys { out.push(Line { title: "Allow the brightness and volume keys…", command: .Some(.AllowKeys) }) }
     out.push(Line { title: "Open at login", checked: at_login, command: .Some(.OpenAtLogin(!at_login)) })
     out.push(Line { title: "Quit Bloody Display", command: .Some(.Quit) })
     out
@@ -51,6 +57,20 @@ fn brightness_line(c: bloody.core.Controller, d: bloody.core.Display) -> Line {
         level -= 2
     }
     Line { title: "Brightness: ${percent(now)}", children }
+}
+
+/// Only for a monitor that plays the sound.
+fn volume_line(v: bloody.core.Volume) -> Line {
+    if v.reading is .None { return Line { title: "Volume: the monitor does not answer" } }
+    let muted = v.muted_from is .Some(_)
+    let now = v.percent()
+    let children: Vec<Line> = [Line { title: "Mute", checked: muted, command: .Some(.ToggleMute) }, separator()]
+    for i in 0..11 {
+        let level = 100 - i.to_u32() * 10
+        children.push(Line { title: "$level%", checked: !muted && level == now, command: .Some(.SetVolume(level)) })
+    }
+    let text = if muted { "mute" } else { "$now%" }
+    Line { title: "Volume: $text", children }
 }
 
 fn size_lines(d: bloody.core.Display) -> Vec<Line> {

@@ -54,9 +54,9 @@ Run `betterdisplaycli help` for the full parameter list.
 ## 2. Findings about this monitor
 
 - The monitor sends different EDID data at different times. The serial number is the same. One version is 2560 x 1080, the other is 2560 x 1440. **Measured.** The trigger is not known.
-- DDC does not work on this connection. The Mac reports success for writes, but the user saw no change. Reads return no valid reply. **Measured.** Therefore "success" from the Mac proves nothing.
+- DDC does not work through the USB-C hub, and works on the built-in HDMI port. Through the hub, the Mac reports success for writes, but the user saw no change. Reads return no valid reply. **Measured.** Therefore "success" from the Mac proves nothing.
 - The connection's `EPICProviderClass` is `DCPDP13Service`, not MCDP29xx, so address `0xB7` does not apply.
-- Reports about similar USB-C to HDMI hubs show the same failure. The cause here (converter or monitor setting) is not proven.
+- Reports about similar USB-C to HDMI hubs show the same failure. The same monitor answers without the hub, so the monitor setting is not the cause.
 - The app must therefore let the user confirm that DDC works, and use software control if not.
 
 ## 3. Design rules for the clone

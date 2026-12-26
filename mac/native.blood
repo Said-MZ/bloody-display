@@ -59,6 +59,10 @@ pub extern service Kernel {
     fn copy_screen_data(link: Obj, mut data: Option<Obj>) -> i32 = "IOAVServiceCopyEDID";
     fn set_screen_data(link: Obj, mode: u32, data: Option<Obj>) -> i32 = "IOAVServiceSetVirtualEDIDMode";
 
+    fn write_monitor(link: Obj, chip: u32, address: u32, @ptr bytes: [u8], length: u32) -> i32 = "IOAVServiceWriteI2C";
+    fn read_monitor(link: Obj, chip: u32, address: u32, @ptr mut out: [u8], length: u32) -> i32 = "IOAVServiceReadI2C";
+
+    fn sleep_us(time: u32) -> i32 = "usleep";
     fn release(object: Obj) = "CFRelease";
     fn make_data(allocator: Option<Obj>, @ptr bytes: [u8], length: i64) -> Option<Obj> = "CFDataCreate";
     fn data_length(data: Obj) -> i64 = "CFDataGetLength";
@@ -76,6 +80,14 @@ pub extern service Kernel {
     ) -> i32 = "CFUserNotificationDisplayNotice";
 }
 
+/// The current audio output. `has` returns a `Boolean`, which is one byte.
+pub extern service Audio {
+    fn has(object: u32, property: Property) -> u8 = "AudioObjectHasProperty";
+    fn read_id(object: u32, property: Property, qualifier_size: u32, qualifier: Option<std.ffi.Ptr<u8>>, mut size: u32, mut out: u32) -> i32 = "AudioObjectGetPropertyData";
+    fn read_object(object: u32, property: Property, qualifier_size: u32, qualifier: Option<std.ffi.Ptr<u8>>, mut size: u32, mut out: Option<Obj>) -> i32 = "AudioObjectGetPropertyData";
+    fn listen(object: u32, property: Property, callback: std.ffi.CFn<fn(u32, u32, Option<std.ffi.Ptr<u8>>, Obj) -> i32>, receiver: Obj) -> i32 = "AudioObjectAddPropertyListener";
+}
+
 /// The menu bar, the event loop, and small Foundation helpers.
 pub extern service Cocoa {
     fn push_pool() -> Pool = "objc_autoreleasePoolPush";
@@ -89,6 +101,7 @@ pub extern service Cocoa {
     fn extra_bytes(object: Obj) -> std.ffi.MutPtr<Inbox> = "object_getIndexedIvars";
 
     fn retain(object: Obj) -> Obj = "objc_retain";
+    @objc("performSelectorOnMainThread:withObject:waitUntilDone:") fn on_main(o: Obj, action: Selector, argument: Option<Obj>, wait: bool);
 
     @objc_class("NSObject") fn object_class() -> Class;
     @objc_class("NSString") fn string_class() -> Class;

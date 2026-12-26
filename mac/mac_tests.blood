@@ -27,13 +27,26 @@ test "a settings file that the app cannot read is not an empty one" {
     }
 }
 
-test "brightness keys are recognized in both forms" {
-    assert BrightnessKey.from_media_key(8, 0x2_0A00) == .Some(BrightnessKey { up: true, pressed: true })
-    assert BrightnessKey.from_media_key(8, 0x3_0B00) == .Some(BrightnessKey { up: false, pressed: false })
-    assert BrightnessKey.from_media_key(8, 0x0_0A00) is .None
-    assert BrightnessKey.from_media_key(7, 0x2_0A00) is .None
-    assert BrightnessKey.from_key_code(145, true) == .Some(BrightnessKey { up: false, pressed: true })
-    assert BrightnessKey.from_key_code(0, true) is .None
+test "keys are recognized in both forms" {
+    assert KeyPress.from_media_key(8, 0x2_0A00) == .Some(KeyPress { key: .BrightnessUp, pressed: true, repeated: false })
+    assert KeyPress.from_media_key(8, 0x3_0B00) == .Some(KeyPress { key: .BrightnessDown, pressed: false, repeated: false })
+    assert KeyPress.from_media_key(8, 0x7_0A01) == .Some(KeyPress { key: .Mute, pressed: true, repeated: true })
+    assert KeyPress.from_media_key(8, 0x0_0A00) == .Some(KeyPress { key: .VolumeUp, pressed: true, repeated: false })
+    assert KeyPress.from_media_key(8, 0x10_0A00) is .None
+    assert KeyPress.from_media_key(7, 0x2_0A00) is .None
+    assert KeyPress.from_key_code(0x49, true, false) == .Some(KeyPress { key: .VolumeDown, pressed: true, repeated: false })
+    assert KeyPress.from_key_code(0, true, false) is .None
+}
+
+test "volume packets match the ones that a monitor accepted" {
+    assert volume_command(40) == [0x84, 0x03, 0x62, 0x00, 0x28, 0xF2]
+    assert volume_question() == [0x82, 0x01, 0x62, 0xDE]
+    let answer: Vec<u8> = [0x6E, 0x88, 0x02, 0x00, 0x62, 0x00, 0x00, 0x64, 0x00, 0x28, 0x9A, 0x00]
+    assert volume_answer(answer) == .Some(bloody.core.Reading { now: 40, max: 100 })
+    answer[9] = 0x29
+    assert volume_answer(answer) is .None
+    // From an adapter that blocks the commands.
+    assert volume_answer([0x00, 0x00, 0x00, 0x00, 0xA4, 0x68, 0x00, 0xF0, 0x00, 0x00, 0x1E, 0x0D]) is .None
 }
 
 test "a registry path gives the number of the external connection" {

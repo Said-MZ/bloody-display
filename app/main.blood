@@ -11,8 +11,8 @@ const ACCESSORY: i64 = 1
 const ANY_EVENT: u64 = 0xFFFF_FFFF_FFFF_FFFF
 
 pub bundle Mac = {
-    bloody.mac.Quartz, bloody.mac.Kernel, bloody.mac.Cocoa, bloody.mac.Callbacks,
-    bloody.mac.QuartzScreens, bloody.mac.VideoLink, bloody.mac.QuartzTables, bloody.mac.SystemDialogs
+    bloody.mac.Quartz, bloody.mac.Kernel, bloody.mac.Cocoa, bloody.mac.Callbacks, bloody.mac.Audio,
+    bloody.mac.QuartzScreens, bloody.mac.VideoLink, bloody.mac.QuartzTables, bloody.mac.MonitorSpeaker, bloody.mac.SystemDialogs
 }
 
 pub fn main() needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {
@@ -27,10 +27,12 @@ fn run() needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.U
     let receiver = bloody.mac.make_receiver()
     let menu = bloody.mac.with_pool() {
         bloody.mac.watch_screens(receiver)
+        bloody.mac.watch_output(receiver)
         make_menu_bar()
     }
 
     let controller = bloody.core.Controller.start()
+    let volume = bloody.core.Volume.new()
     let tap = bloody.mac.start_key_tap(receiver)
     let commands: Vec<Command> = []
     let refresh_at: Option<u64> = .Some(0)
@@ -39,33 +41,38 @@ fn run() needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.U
         if refresh_at is .Some(at) && now_ms() >= at {
             refresh_at = .None
             controller.refresh(now_ms())
+            volume.refresh(now_ms())
             changed = true
         }
         controller.tick(now_ms())
+        if volume.tick(now_ms()) { changed = true }
+        bloody.mac.set_owns_volume(receiver, volume.reading is .Some(_))
         if tap is .None {
             tap = bloody.mac.start_key_tap(receiver)
             changed = changed || tap is .Some(_)
         }
-        if changed { commands = draw(menu, menu_lines(controller, tap is .Some(_), bloody.mac.opens_at_login()), receiver) }
+        if changed { commands = draw(menu, menu_lines(controller, volume, tap is .Some(_), bloody.mac.opens_at_login()), receiver) }
         changed = false
 
-        let wait = wait_ms(now_ms(), refresh_at, controller.next_check_ms(), tap is .Some(_))
+        let wait = wait_ms(now_ms(), [refresh_at, controller.next_check_ms(), volume.next_check_ms()], if tap is .Some(_) { LONG_WAIT_MS } else { PERMISSION_MS })
         bloody.mac.with_pool() { handle_one_event(app, wait) }
 
         let inbox = bloody.mac.take_inbox(receiver)
         if inbox.woke != 0 { controller.wake(now_ms()) }
-        if inbox.screens_changed != 0 || inbox.woke != 0 { refresh_at = .Some(now_ms() + SETTLE_MS) }
+        if inbox.screens_changed != 0 || inbox.woke != 0 || inbox.output_changed != 0 { refresh_at = .Some(now_ms() + SETTLE_MS) }
         if inbox.tap_stopped != 0 && tap is .Some(t) { bloody.mac.Quartz.enable_tap(t, true) }
         for _ in 0..inbox.steps.abs() { controller.step_brightness(inbox.step_display, inbox.steps > 0) }
+        volume.step(inbox.volume_steps, now_ms())
+        for _ in 0..inbox.mutes { volume.toggle_mute(now_ms()) }
         if inbox.tag > 0 && inbox.tag.to_u64() <= commands.len() {
             // A question stops this loop, and a stopped loop delays every key press. So the tap rests.
             if tap is .Some(t) { bloody.mac.Quartz.enable_tap(t, false) }
-            let go_on = perform(mut controller, commands[inbox.tag.to_u64() - 1])
+            let go_on = perform(mut controller, mut volume, commands[inbox.tag.to_u64() - 1])
             if tap is .Some(t) { bloody.mac.Quartz.enable_tap(t, true) }
             if !go_on { break }
             bloody.mac.drop_click(receiver)
         }
-        changed = inbox.tag > 0 || inbox.steps != 0
+        changed = inbox.tag > 0 || inbox.steps != 0 || inbox.volume_steps != 0 || inbox.mutes != 0
     }
     controller.stop()
 }
@@ -73,9 +80,9 @@ fn run() needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.U
 fn now_ms() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() / 1_000_000 }
 
 /// The time until the next planned work.
-fn wait_ms(now: u64, refresh_at: Option<u64>, check_at: Option<u64>, has_keys: bool) -> u64 {
-    let wait = if has_keys { LONG_WAIT_MS } else { PERMISSION_MS }
-    for planned in [refresh_at, check_at] {
+fn wait_ms(now: u64, plans: Vec<Option<u64>>, longest: u64) -> u64 {
+    let wait = longest
+    for planned in plans {
         if planned is .Some(at) && at < now + wait { wait = if at > now { at - now } else { 0 } }
     }
     wait
@@ -88,13 +95,15 @@ fn handle_one_event(app: bloody.mac.Obj, wait: u64) needs { bloody.mac.Cocoa } {
 }
 
 /// False when the app must end.
-fn perform(mut c: bloody.core.Controller, command: Command) -> bool needs { Mac, bloody.core.SettingsFile, std.sys.Fs } {
+fn perform(mut c: bloody.core.Controller, mut v: bloody.core.Volume, command: Command) -> bool needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs } {
     match command {
         .SetBrightness { id, level } => c.set_brightness(id, level)
         .SetMode { id, mode } => c.set_mode(id, mode)
         .SaveShape(id) => c.save_shape(id)
         .ImportShape(id) => import(mut c, id)
         .ForgetShape(id) => c.forget_shape(id)
+        .SetVolume(percent) => v.set_percent(percent, now_ms())
+        .ToggleMute => v.toggle_mute(now_ms())
         .AllowKeys => bloody.mac.ask_for_keys()
         .OpenAtLogin(on) => {
             if !bloody.mac.set_opens_at_login(on) { bloody.core.Dialog.tell("macOS did not change the login setting.") }

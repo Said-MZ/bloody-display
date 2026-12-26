@@ -10,6 +10,7 @@ Package {
             "CG*", "CoreDisplay_DisplayCreateInfoDictionary", "IO*", "CF*", "AXIsProcessTrustedWithOptions"
             "objc_*", "class_*", "object_*", "sel_registerName"
             "NS*", "SMAppService"
+            "AudioObject*", "performSelectorOnMainThread:withObject:waitUntilDone:", "usleep"
             "sharedApplication", "setActivationPolicy:", "finishLaunching", "activateIgnoringOtherApps:"
             "nextEventMatchingMask:untilDate:inMode:dequeue:", "sendEvent:", "postEvent:atStart:"
             "otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"
@@ -24,6 +25,6 @@ Package {
             "openPanel", "runModal", "URL", "path"
             "mainAppService", "status", "registerAndReturnError:", "unregisterAndReturnError:"
         ]
-        macos: Link { frameworks: ["AppKit", "ApplicationServices", "CoreDisplay", "CoreFoundation", "CoreGraphics", "IOKit", "ServiceManagement"] }
+        macos: Link { frameworks: ["AppKit", "ApplicationServices", "CoreAudio", "CoreDisplay", "CoreFoundation", "CoreGraphics", "IOKit", "ServiceManagement"] }
     }
 }

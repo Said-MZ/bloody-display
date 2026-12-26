@@ -3,16 +3,19 @@ namespace bloody.app
 
 const WIDE: bloody.core.Mode = bloody.core.Mode { width: 2560, height: 1080, pixel_width: 5120, pixel_height: 2160, hz: 100 }
 
-layer OneDisplay: bloody.core.Screens, bloody.core.ScreenLink, bloody.core.ColorTables, bloody.core.SettingsFile, bloody.core.Dialog {
+layer OneDisplay: bloody.core.Speaker, bloody.core.Screens, bloody.core.ScreenLink, bloody.core.ColorTables, bloody.core.SettingsFile, bloody.core.Dialog {
     fn list() -> Vec<bloody.core.Display> {
         [bloody.core.Display {
             id: 2, monitor: bloody.core.Monitor { vendor: 1, model: 2, serial: 3 }, name: "LG", built_in: false
             current: .Some(WIDE), modes: [WIDE, bloody.core.Mode { hz: 60, ..WIDE }]
         }]
     }
+    fn output() -> Option<str> { .Some("LG") }
+    fn read_volume(port: u64) -> Option<bloody.core.Reading> { .Some(bloody.core.Reading { now: 40, max: 100 }) }
+    fn write_volume(port: u64, value: u32) {}
     fn set_mode(id: u32, mode: bloody.core.Mode, permanent: bool) {}
     fn end_trial() {}
-    fn port(id: u32) -> Option<u64> { .None }
+    fn port(id: u32) -> Option<u64> { .Some(0) }
     fn current(port: u64) -> Option<bloody.core.ScreenData> { .None }
     fn override_with(port: u64, data: bloody.core.ScreenData) {}
     fn restore_factory(port: u64) {}
@@ -29,23 +32,25 @@ test "the menu shows the state of an external display" {
     provide { OneDisplay } {
         let c = bloody.core.Controller.start()
         c.refresh(0)
-        let lines = menu_lines(c, false, true)
+        let v = bloody.core.Volume.new()
+        assert menu_lines(c, v, false, true).len() == 9
+        v.refresh(0)
+        let lines = menu_lines(c, v, false, true)
         assert [l.title.clone() for l in lines] == [
-            "LG", "Brightness: 50%", "Resolution", "Refresh rate", "Screen shape", ""
-            "Allow the brightness keys…", "Open at login", "Quit Bloody Display"
+            "LG", "Brightness: 50%", "Resolution", "Refresh rate", "Screen shape", "", "Volume: 40%", ""
+            "Allow the brightness and volume keys…", "Open at login", "Quit Bloody Display"
         ]
         assert lines[1].children.len() == 8 && lines[1].children[4].checked
         assert [l.title.clone() for l in lines[3].children] == ["100 Hz", "60 Hz"]
         assert lines[3].children[0].checked && !lines[3].children[1].checked
         assert lines[4].children.len() == 2
-        assert lines[7].checked
-        assert menu_lines(c, true, true).len() == lines.len() - 1
+        assert lines[9].checked && lines[6].children[8].checked
+        assert menu_lines(c, v, true, true).len() == lines.len() - 1
     }
 }
 
 test "the event loop wakes for the first planned work" {
-    assert wait_ms(1_000, .None, .None, true) == LONG_WAIT_MS
-    assert wait_ms(1_000, .None, .None, false) == PERMISSION_MS
-    assert wait_ms(1_000, .Some(1_500), .Some(1_200), true) == 200
-    assert wait_ms(1_000, .Some(900), .None, true) == 0
+    assert wait_ms(1_000, [.None, .None], 5_000) == 5_000
+    assert wait_ms(1_000, [.Some(1_500), .Some(1_200)], 5_000) == 200
+    assert wait_ms(1_000, [.Some(900), .None], 5_000) == 0
 }

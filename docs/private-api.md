@@ -10,6 +10,15 @@ These functions have no Apple documentation, and a macOS release can change them
 | `CoreDisplay_DisplayCreateInfoDictionary` | `IODisplayLocation` gives the registry path of a display | Measured; MonitorControl uses it too |
 | `CGSGetNumberOfDisplayModes`, `CGSGetDisplayModeDescriptionOfLength`, `CGSGetCurrentDisplayMode`, `CGSConfigureDisplayMode` | The full mode list, with HiDPI modes | Source of displayplacer; measured |
 
+## Volume commands
+
+`IOAVServiceWriteI2C` and `IOAVServiceReadI2C` send DDC/CI packets on the video connection. The chip `0x37`, the address `0x51`, the packets and the waits come from the source of m1ddc and MonitorControl. Code `0x62` is the volume.
+
+- Built-in HDMI port of a MacBook Pro with M4: a write changed the value, and a read gave the new value. Measured.
+- USB-C hub with an `AG9421` converter, same monitor: each write reported success, but nothing changed. Reads gave bytes without a valid checksum. BetterDisplay failed too. Measured.
+
+So a successful write proves nothing. The app controls the volume only after a valid answer.
+
 ## Match a display to its connection
 
 Both registry paths contain the same `dispextN`. Example: `.../dispext0@84000000/...` for the display and `.../dispext0:dcpav` for the `DCPAVServiceProxy`. Measured with one external display only. **Not tested with two.**
@@ -28,7 +37,7 @@ The length is `0xD4`. displayplacer's `modes_D4` gives the first group. The seco
 
 `a trial mode takes effect and the old mode comes back` in `mac/hardware_tests.blood` depends on this layout. Run `make test-hardware` after each macOS update.
 
-## Brightness keys
+## Brightness and volume keys
 
 The event tap is public. The bits inside a media key event are not documented. They come from the source of [MediaKeyTap](https://github.com/MonitorControl/MediaKeyTap), as do key codes 144 and 145.
 

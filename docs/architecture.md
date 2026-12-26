@@ -18,7 +18,7 @@ app/   menu and event loop  --->  core/  all rules, and the services that they n
 
 `Controller` holds all state, and `run` in `app/main.blood` owns the only one. There are no global variables.
 
-macOS callbacks cannot reach that state. A callback in `mac/inbox.blood` only writes to the `Inbox`, then wakes the event loop. The loop reads the inbox and calls the controller. Everything runs on the main thread.
+macOS callbacks cannot reach that state. A callback in `mac/inbox.blood` only writes to the `Inbox`, then wakes the event loop. The loop reads the inbox and calls the controller. Everything runs on the main thread. One callback is different: macOS calls `on_output` in `mac/speaker.blood` on another thread, so it only sends a message to the main thread.
 
 ## The event loop
 
