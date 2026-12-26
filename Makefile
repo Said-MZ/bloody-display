@@ -2,7 +2,7 @@ BLOOD ?= $(shell command -v blood || echo $(HOME)/.blood/bin/blood)
 APP := build/Bloody Display.app
 PROGRAM := $(APP)/Contents/MacOS/BloodyDisplay
 
-.PHONY: check test test-hardware app run clean format format-check
+.PHONY: check test test-hardware app package run clean format format-check
 
 check:
 	$(BLOOD) check
@@ -37,6 +37,9 @@ app:
 	cp support/AppIcon.icns support/MenuBarTemplate.pdf "$(APP)/Contents/Resources/"
 	$(BLOOD) build -o "$(PROGRAM)"
 	codesign --force --sign - "$(APP)"
+
+package: app
+	ditto -c -k --keepParent "$(APP)" build/BloodyDisplay.zip
 
 run: app
 	open "$(APP)"

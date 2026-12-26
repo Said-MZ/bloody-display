@@ -1,0 +1,27 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that the tag and Info.plist have the same version
+        run: test "$GITHUB_REF_NAME" = "v$(plutil -extract CFBundleShortVersionString raw support/Info.plist)"
+      - name: Install Blood
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/install.sh" https://github.com/anomalyco/blood/raw/v0.0.23/tools/install/install.sh
+          sh "$RUNNER_TEMP/install.sh" --version 0.0.23
+      - run: make check
+      - run: make test
+      - run: make package
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shasum -a 256 build/BloodyDisplay.zip
+          gh release create "$GITHUB_REF_NAME" build/BloodyDisplay.zip --verify-tag --generate-notes

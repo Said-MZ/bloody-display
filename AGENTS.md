@@ -8,6 +8,7 @@ Bloody Display is a macOS menu bar app. It is written in [Blood](https://blood-l
 | [docs/private-api.md](docs/private-api.md) | You touch `src/mac/`, or need a new macOS function |
 | [docs/decisions.md](docs/decisions.md) | You want to change how something works |
 | [docs/roadmap.md](docs/roadmap.md) | You start a new feature |
+| [docs/release.md](docs/release.md) | You publish a version |
 | [docs/research.md](docs/research.md) | You need the mechanism behind a BetterDisplay feature |
 
 ## Commands
@@ -19,6 +20,7 @@ make format          # formats all Blood files
 make format-check    # lists the files that are not formatted
 make test-hardware   # uses the real external screen: it gets darker and goes black for some seconds
 make app             # builds build/Bloody Display.app
+make package         # puts the app in build/BloodyDisplay.zip
 make run             # builds and opens the app
 ```
 
