@@ -5,7 +5,7 @@ namespace bloody.core
 @derive(Copy, Eq, Show)
 pub struct Monitor { pub vendor: u32, pub model: u32, pub serial: u32 }
 
-pub fn Monitor.key(m: Monitor) -> str { "${m.vendor}-${m.model}-${m.serial}" }
+pub fn Monitor.key(monitor: Monitor) -> str { "${monitor.vendor}-${monitor.model}-${monitor.serial}" }
 
 @derive(Copy, Eq, Show)
 pub struct Mode {
@@ -16,16 +16,16 @@ pub struct Mode {
     pub hz:           u32
 }
 
-pub fn Mode.same_size(a: Mode, b: Mode) -> bool {
-    a.width == b.width && a.height == b.height && a.pixel_width == b.pixel_width && a.pixel_height == b.pixel_height
+pub fn Mode.same_size(mode: Mode, other: Mode) -> bool {
+    mode.width == other.width && mode.height == other.height && mode.pixel_width == other.pixel_width && mode.pixel_height == other.pixel_height
 }
 
-pub fn Mode.size_label(m: Mode) -> str {
-    let suffix = if m.pixel_width > m.width { " HiDPI" } else { "" }
-    "${m.width} x ${m.height}$suffix"
+pub fn Mode.size_label(mode: Mode) -> str {
+    let suffix = if mode.pixel_width > mode.width { " HiDPI" } else { "" }
+    "${mode.width} x ${mode.height}$suffix"
 }
 
-pub fn Mode.rate_label(m: Mode) -> str { "${m.hz} Hz" }
+pub fn Mode.rate_label(mode: Mode) -> str { "${mode.hz} Hz" }
 
 pub struct Display {
     pub id:       u32
@@ -37,32 +37,32 @@ pub struct Display {
 }
 
 /// One mode for each size, largest first. It keeps the current refresh rate where possible.
-pub fn Display.sizes(d: Display) -> Vec<Mode> {
-    let current_hz: u32       = match d.current { .Some(m) => m.hz, .None => 0 }
-    let out:        Vec<Mode> = []
-    for mode in d.modes {
-        match out.find_index({ seen => seen.same_size(mode) }) {
-            .None    => out.push(mode)
-            .Some(i) => {
-                if out[i].hz != current_hz && (mode.hz == current_hz || mode.hz > out[i].hz) { out[i] = mode }
+pub fn Display.sizes(display: Display) -> Vec<Mode> {
+    let current_hz: u32       = match display.current { .Some(current) => current.hz, .None => 0 }
+    let sizes:      Vec<Mode> = []
+    for mode in display.modes {
+        match sizes.find_index({ seen => seen.same_size(mode) }) {
+            .None        => sizes.push(mode)
+            .Some(index) => {
+                if sizes[index].hz != current_hz && (mode.hz == current_hz || mode.hz > sizes[index].hz) { sizes[index] = mode }
             }
         }
     }
-    out.sort_by { a, b => size_rank(b).cmp(size_rank(a)) }
-    out
+    sizes.sort_by { left, right => size_rank(right).cmp(size_rank(left)) }
+    sizes
 }
 
 /// The refresh rates for the current size, fastest first.
-pub fn Display.rates(d: Display) -> Vec<Mode> {
-    let out: Vec<Mode> = []
-    let .Some(current) = d.current else { return out }
-    for mode in d.modes {
-        if mode.same_size(current) && !out.any({ seen => seen == mode }) { out.push(mode) }
+pub fn Display.rates(display: Display) -> Vec<Mode> {
+    let rates: Vec<Mode> = []
+    let .Some(current)   = display.current else { return rates }
+    for mode in display.modes {
+        if mode.same_size(current) && !rates.any({ seen => seen == mode }) { rates.push(mode) }
     }
-    out.sort_by { a, b => b.hz.cmp(a.hz) }
-    out
+    rates.sort_by { left, right => right.hz.cmp(left.hz) }
+    rates
 }
 
-priv fn size_rank(m: Mode) -> u64 {
-    (m.width.to_u64() << 40) | (m.height.to_u64() << 20) | m.pixel_width.to_u64()
+priv fn size_rank(mode: Mode) -> u64 {
+    (mode.width.to_u64() << 40) | (mode.height.to_u64() << 20) | mode.pixel_width.to_u64()
 }

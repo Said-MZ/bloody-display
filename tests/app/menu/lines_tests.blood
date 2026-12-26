@@ -30,22 +30,22 @@ layer OneDisplay: bloody.core.Speaker, bloody.core.Screens, bloody.core.ScreenLi
 
 test "the menu shows the state of an external display" {
     provide { OneDisplay } {
-        let c = bloody.core.Controller.start()
-        c.refresh(0)
-        let v = bloody.core.Volume.new()
-        assert menu_lines(c, v, AppState { has_keys: false, at_login: true }).len() == 9
-        v.refresh(0)
-        let lines = menu_lines(c, v, AppState { has_keys: false, at_login: true })
-        assert [l.title.clone() for l in lines] == [
+        let controller = bloody.core.Controller.start()
+        controller.refresh(0)
+        let volume = bloody.core.Volume.new()
+        assert menu_lines(controller, volume, AppState { has_keys: false, at_login: true }).len() == 9
+        volume.refresh(0)
+        let lines = menu_lines(controller, volume, AppState { has_keys: false, at_login: true })
+        assert [line.title.clone() for line in lines] == [
             "LG", "Brightness", "Resolution", "Refresh rate", "Screen shape", "", "Volume", "Mute", ""
             "Allow the brightness and volume keys…", "Open at login", "Quit Bloody Display"
         ]
-        assert lines[1].slider                              == .Some(Slider { target: .Brightness(2), now: 8, min: 2, max: 16 })
-        assert lines[6].slider                              == .Some(Slider { target: .Volume(0), now: 40, min: 0, max: 100 })
-        assert [l.title.clone() for l in lines[3].children] == ["100 Hz", "60 Hz"]
+        assert lines[1].slider == .Some(Slider { target: .Brightness(2), now: 8, min: 2, max: 16 })
+        assert lines[6].slider == .Some(Slider { target: .Volume(0), now: 40, min: 0, max: 100 })
+        assert [line.title.clone() for line in lines[3].children] == ["100 Hz", "60 Hz"]
         assert lines[3].children[0].checked && !lines[3].children[1].checked
-        assert lines[4].children.len()                      == 2
+        assert lines[4].children.len()                            == 2
         assert lines[10].checked && !lines[7].checked
-        assert menu_lines(c, v, AppState { has_keys: true, at_login: true }).len() == lines.len() - 1
+        assert menu_lines(controller, volume, AppState { has_keys: true, at_login: true }).len() == lines.len() - 1
     }
 }

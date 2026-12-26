@@ -5,12 +5,12 @@ namespace bloody.mac
 @tag("hardware")
 test "the sliders change the monitor from their callbacks" {
     provide { Quartz, Kernel, Cocoa, Callbacks, Audio, std.Unsafe, QuartzScreens, QuartzTables, VideoLink, MonitorSpeaker, std.sys.Clock.Live } {
-        let v = bloody.core.Volume.new()
-        v.refresh(0)
-        let .Some(port)   = v.port    else { return assert false }
-        let .Some(before) = v.reading else { return assert false }
-        let d             = external()?
-        let original      = bloody.core.ColorTables.read(d.id)
+        let controls = bloody.core.Volume.new()
+        controls.refresh(0)
+        let .Some(port)   = controls.port    else { return assert false }
+        let .Some(before) = controls.reading else { return assert false }
+        let display       = external()?
+        let original      = bloody.core.ColorTables.read(display.id)
         let peak          = original.len() / 3 - 1
         let receiver      = make_receiver()
         let owned         = Cocoa.make(Cocoa.item_class())
@@ -30,12 +30,12 @@ test "the sliders change the monitor from their callbacks" {
         assert slider_value(volume) == before.now
 
         let light = make_slider(item, SliderSpec {
-            name: "Brightness", symbol: "sun.max.fill", target: d.id.to_i64(), value: 8, min: 2, max: 16, action: brightness_action()
+            name: "Brightness", symbol: "sun.max.fill", target: display.id.to_i64(), value: 8, min: 2, max: 16, action: brightness_action()
         }, receiver)
         remember(light, 16)
         on_brightness(receiver, brightness_action(), .Some(light))
-        let dimmed = bloody.core.ColorTables.read(d.id)
-        bloody.core.ColorTables.write(d.id, original)
+        let dimmed = bloody.core.ColorTables.read(display.id)
+        bloody.core.ColorTables.write(display.id, original)
 
         assert heard == .Some(bloody.core.Reading { now: other, max: before.max })
         assert (dimmed[peak] - original[peak] / 2.0).abs()      < 0.01

@@ -32,9 +32,9 @@ test "the check finds a changed word and a moved word" {
     assert !same_code("a b", "a\nb")
 }
 
-test "random text keeps its words, and a second run changes nothing" (seed: u64, mut t: std.Tape) {
+test "random text keeps its words, and a second run changes nothing" (seed: u64, mut tape: std.Tape) {
     let text = ""
-    for _ in 0..t.pick(60) { text.push("${PIECES[t.pick(PIECES.len())]}${std.text.repeat(" ", 1 + t.pick(3))}") }
+    for _ in 0..tape.pick(60) { text.push("${PIECES[tape.pick(PIECES.len())]}${std.text.repeat(" ", 1 + tape.pick(3))}") }
     let once = format(text)
     assert same_code(text, once)
     assert without_spaces(text) == without_spaces(once)

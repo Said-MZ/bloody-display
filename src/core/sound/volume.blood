@@ -31,81 +31,81 @@ pub fn Volume.new() -> Volume {
 }
 
 /// Call it at start, on wake, and when the screens or the output change.
-pub fn Volume.refresh(mut v: Volume, now_ms: u64) needs { Speaker, Screens, ScreenLink } {
+pub fn Volume.refresh(mut volume: Volume, now_ms: u64) needs { Speaker, Screens, ScreenLink } {
     let port = speaker_port()
     if port is .Some(_) {
-        if port != v.last_port { v.muted_from = .None }
-        v.last_port = port
+        if port != volume.last_port { volume.muted_from = .None }
+        volume.last_port = port
     }
-    v.port     = port
-    v.reading  = .None
-    v.attempts = if port is .Some(_) { ATTEMPTS } else { 0 }
-    v.retry_at = now_ms
-    let _      = v.tick(now_ms)
+    volume.port     = port
+    volume.reading  = .None
+    volume.attempts = if port is .Some(_) { ATTEMPTS } else { 0 }
+    volume.retry_at = now_ms
+    let _           = volume.tick(now_ms)
 }
 
 /// Asks the monitor again when it did not answer. True when the menu must change.
-pub fn Volume.tick(mut v: Volume, now_ms: u64) -> bool needs { Speaker } {
-    if v.attempts == 0 || now_ms < v.retry_at { return false }
-    v.attempts -= 1
-    v.retry_at  = now_ms + RETRY_MS
-    v.read(now_ms)
-    if v.reading is .None { return false }
-    v.attempts = 0
+pub fn Volume.tick(mut volume: Volume, now_ms: u64) -> bool needs { Speaker } {
+    if volume.attempts == 0 || now_ms < volume.retry_at { return false }
+    volume.attempts -= 1
+    volume.retry_at  = now_ms + RETRY_MS
+    volume.read(now_ms)
+    if volume.reading is .None { return false }
+    volume.attempts = 0
     true
 }
 
-pub fn Volume.next_check_ms(v: Volume) -> Option<u64> { if v.attempts > 0 { .Some(v.retry_at) } else { .None } }
+pub fn Volume.next_check_ms(volume: Volume) -> Option<u64> { if volume.attempts > 0 { .Some(volume.retry_at) } else { .None } }
 
-pub fn Volume.set(mut v: Volume, value: u32, now_ms: u64) needs { Speaker, Dialog } {
-    let .Some(r) = v.reading else { return }
-    if value != r.now { v.write(std.num.min(value, r.max), now_ms) }
+pub fn Volume.set(mut volume: Volume, value: u32, now_ms: u64) needs { Speaker, Dialog } {
+    let .Some(reading) = volume.reading else { return }
+    if value != reading.now { volume.write(std.num.min(value, reading.max), now_ms) }
 }
 
 /// Many key presses become one command, because each command takes time.
-pub fn Volume.step(mut v: Volume, by: i32, now_ms: u64) needs { Speaker, Dialog } {
-    if by     == 0                     { return         }
-    if now_ms >= v.known_at + STALE_MS { v.read(now_ms) }
-    let .Some(r) = v.reading else { return }
-    let start    = v.muted_from ?? r.now
-    let steps    = std.num.min(r.max, STEPS)
-    let step     = std.num.clamp(((start * steps + r.max / 2) / r.max).to_i32() + by, 0, steps.to_i32()).to_u32()
-    v.write((step * r.max + steps / 2) / steps, now_ms)
+pub fn Volume.step(mut volume: Volume, by: i32, now_ms: u64) needs { Speaker, Dialog } {
+    if by     == 0                          { return              }
+    if now_ms >= volume.known_at + STALE_MS { volume.read(now_ms) }
+    let .Some(reading) = volume.reading else { return }
+    let start          = volume.muted_from ?? reading.now
+    let steps          = std.num.min(reading.max, STEPS)
+    let step           = std.num.clamp(((start * steps + reading.max / 2) / reading.max).to_i32() + by, 0, steps.to_i32()).to_u32()
+    volume.write((step * reading.max + steps / 2) / steps, now_ms)
 }
 
 /// Not all monitors have a mute command, so mute is volume zero.
-pub fn Volume.toggle_mute(mut v: Volume, now_ms: u64) needs { Speaker, Dialog } {
-    if v.reading is .Some(_) && now_ms >= v.known_at + STALE_MS { v.read(now_ms) }
-    let .Some(r) = v.reading else { return }
-    if v.muted_from is .Some(old) { return v.write(old, now_ms) }
-    if r.now        == 0          { return                      }
-    v.write(0, now_ms)
-    if v.reading is .Some(after) && after.now == 0 { v.muted_from = .Some(r.now) }
+pub fn Volume.toggle_mute(mut volume: Volume, now_ms: u64) needs { Speaker, Dialog } {
+    if volume.reading is .Some(_) && now_ms >= volume.known_at + STALE_MS { volume.read(now_ms) }
+    let .Some(reading) = volume.reading else { return }
+    if volume.muted_from is .Some(old) { return volume.write(old, now_ms) }
+    if reading.now       == 0          { return                           }
+    volume.write(0, now_ms)
+    if volume.reading is .Some(after) && after.now == 0 { volume.muted_from = .Some(reading.now) }
 }
 
 /// Keeps the last value when the monitor does not answer this time.
-priv fn Volume.read(mut v: Volume, now_ms: u64) needs { Speaker } {
-    let .Some(port) = v.port                    else { return }
-    let .Some(r)    = Speaker.read_volume(port) else { return }
-    v.reading       = .Some(r)
-    v.known_at      = now_ms
+priv fn Volume.read(mut volume: Volume, now_ms: u64) needs { Speaker } {
+    let .Some(port)    = volume.port               else { return }
+    let .Some(reading) = Speaker.read_volume(port) else { return }
+    volume.reading     = .Some(reading)
+    volume.known_at    = now_ms
     // The user made the monitor louder with its own buttons.
-    if r.now > 0 { v.muted_from = .None }
+    if reading.now > 0 { volume.muted_from = .None }
 }
 
-priv fn Volume.write(mut v: Volume, value: u32, now_ms: u64) needs { Speaker, Dialog } {
-    let .Some(port) = v.port    else { return }
-    let .Some(r)    = v.reading else { return }
+priv fn Volume.write(mut volume: Volume, value: u32, now_ms: u64) needs { Speaker, Dialog } {
+    let .Some(port)    = volume.port    else { return }
+    let .Some(reading) = volume.reading else { return }
     try {
         Speaker.write_volume(port, value)?
-        v.reading    = .Some(Reading { now: value, max: r.max })
-        v.muted_from = .None
-        v.known_at   = now_ms
+        volume.reading    = .Some(Reading { now: value, max: reading.max })
+        volume.muted_from = .None
+        volume.known_at   = now_ms
     } catch {
         Refused { code } => {
-            v.reading  = .None
-            v.attempts = ATTEMPTS
-            v.retry_at = now_ms + RETRY_MS
+            volume.reading  = .None
+            volume.attempts = ATTEMPTS
+            volume.retry_at = now_ms + RETRY_MS
             Dialog.tell("The Mac could not send the volume to the monitor (error $code).")
         }
     }
@@ -117,11 +117,11 @@ priv fn speaker_port() -> Option<u64> needs { Speaker, Screens, ScreenLink } {
     let .Some(name)        = Speaker.output() else { return .None }
     let found: Option<u64> = .None
     let matched            = false
-    for d in Screens.list() {
-        if d.built_in || d.name != name { continue     }
-        if matched                      { return .None }
+    for display in Screens.list() {
+        if display.built_in || display.name != name { continue }
+        if matched { return .None }
         matched = true
-        found   = ScreenLink.port(d.id)
+        found   = ScreenLink.port(display.id)
     }
     found
 }

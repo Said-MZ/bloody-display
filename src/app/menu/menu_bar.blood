@@ -53,7 +53,7 @@ priv fn add_lines(menu: bloody.mac.Obj, lines: Vec<Line>, receiver: bloody.mac.O
             bloody.mac.Cocoa.set_target(item, receiver)
             bloody.mac.Cocoa.set_action(item, bloody.mac.menu_action())
         }
-        if line.slider is .Some(s) { drawn.sliders.push(DrawnSlider { control: add_slider(item, line.title, s, receiver), target: s.target }) }
+        if line.slider is .Some(slider) { drawn.sliders.push(DrawnSlider { control: add_slider(item, line.title, slider, receiver), target: slider.target }) }
         if !line.children.is_empty() {
             let owned_menu = bloody.mac.Cocoa.make(bloody.mac.Cocoa.menu_class())
             defer owned_menu.release()
@@ -66,13 +66,13 @@ priv fn add_lines(menu: bloody.mac.Obj, lines: Vec<Line>, receiver: bloody.mac.O
     }
 }
 
-priv fn add_slider(item: bloody.mac.Obj, name: str, s: Slider, receiver: bloody.mac.Obj) -> bloody.mac.Obj needs { bloody.mac.Cocoa, bloody.mac.Kernel } {
-    let spec = match s.target {
+priv fn add_slider(item: bloody.mac.Obj, name: str, slider: Slider, receiver: bloody.mac.Obj) -> bloody.mac.Obj needs { bloody.mac.Cocoa, bloody.mac.Kernel } {
+    let spec = match slider.target {
         .Brightness(id) => bloody.mac.SliderSpec {
-            name: name.clone(), symbol: "sun.max.fill", target: id.to_i64(), value: s.now, min: s.min, max: s.max, action: bloody.mac.brightness_action()
+            name: name.clone(), symbol: "sun.max.fill", target: id.to_i64(), value: slider.now, min: slider.min, max: slider.max, action: bloody.mac.brightness_action()
         }
         .Volume(port) => bloody.mac.SliderSpec {
-            name: name.clone(), symbol: "speaker.wave.2.fill", target: port.to_i64(), value: s.now, min: s.min, max: s.max, action: bloody.mac.volume_action()
+            name: name.clone(), symbol: "speaker.wave.2.fill", target: port.to_i64(), value: slider.now, min: slider.min, max: slider.max, action: bloody.mac.volume_action()
         }
     }
     bloody.mac.make_slider(item, spec, receiver)

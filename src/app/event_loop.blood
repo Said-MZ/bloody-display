@@ -44,103 +44,103 @@ pub fn EventLoop.start() -> EventLoop needs { Mac, bloody.core.SettingsFile, std
 }
 
 /// Returns when the user quits.
-pub fn EventLoop.run(mut e: EventLoop) needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.Unsafe } {
+pub fn EventLoop.run(mut event_loop: EventLoop) needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.Unsafe } {
     loop {
-        e.do_planned_work()
-        if e.must_draw { e.draw_menu() }
-        let wait = e.next_wait_ms()
-        bloody.mac.with_pool() { handle_one_event(e.app, wait) }
-        let inbox = bloody.mac.take_inbox(e.receiver)
-        e.plan_work(inbox)
-        e.apply_input(inbox)
-        if !e.run_command(inbox.tag) { break }
+        event_loop.do_planned_work()
+        if event_loop.must_draw { event_loop.draw_menu() }
+        let wait = event_loop.next_wait_ms()
+        bloody.mac.with_pool() { handle_one_event(event_loop.app, wait) }
+        let inbox = bloody.mac.take_inbox(event_loop.receiver)
+        event_loop.plan_work(inbox)
+        event_loop.apply_input(inbox)
+        if !event_loop.run_command(inbox.tag) { break }
     }
-    e.controller.stop()
+    event_loop.controller.stop()
 }
 
-priv fn EventLoop.do_planned_work(mut e: EventLoop) needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.Unsafe } {
+priv fn EventLoop.do_planned_work(mut event_loop: EventLoop) needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.Unsafe } {
     // A refresh can take long, so each later step reads the clock again.
     let now = now_ms()
-    if e.screens_at is .Some(at) && now >= at {
-        e.screens_at = .None
-        e.controller.refresh(now)
+    if event_loop.screens_at is .Some(at) && now >= at {
+        event_loop.screens_at = .None
+        event_loop.controller.refresh(now)
         // A new output keeps its own wait, because it can need more time.
-        if e.output_at is .None { e.output_at = .Some(now) }
-        e.must_draw = true
+        if event_loop.output_at is .None { event_loop.output_at = .Some(now) }
+        event_loop.must_draw = true
     }
     // Separate, because a new output must not touch the picture.
-    if e.output_at is .Some(at) && now >= at {
-        e.output_at = .None
-        e.volume.refresh(now_ms())
-        e.must_draw = true
+    if event_loop.output_at is .Some(at) && now >= at {
+        event_loop.output_at = .None
+        event_loop.volume.refresh(now_ms())
+        event_loop.must_draw = true
     }
-    e.controller.tick(now_ms())
-    if e.volume.tick(now_ms()) { e.must_draw = true }
-    bloody.mac.set_owns_volume(e.receiver, e.volume.reading is .Some(_))
-    if e.key_tap is .None {
-        e.key_tap = bloody.mac.start_key_tap(e.receiver)
-        if e.key_tap is .Some(_) { e.must_draw = true }
+    event_loop.controller.tick(now_ms())
+    if event_loop.volume.tick(now_ms()) { event_loop.must_draw = true }
+    bloody.mac.set_owns_volume(event_loop.receiver, event_loop.volume.reading is .Some(_))
+    if event_loop.key_tap is .None {
+        event_loop.key_tap = bloody.mac.start_key_tap(event_loop.receiver)
+        if event_loop.key_tap is .Some(_) { event_loop.must_draw = true }
     }
 }
 
-priv fn EventLoop.draw_menu(mut e: EventLoop) needs { Mac, std.Unsafe } {
-    let state  = AppState { has_keys: e.key_tap is .Some(_), at_login: bloody.mac.opens_at_login() }
-    e.drawn    = draw(e.menu, menu_lines(e.controller, e.volume, state), e.receiver)
-    let slider = e.drawn.sliders.find({ s => s.target is .Volume(_) })
-    bloody.mac.set_volume_slider(e.receiver, slider.map({ move s => s.control }))
-    e.must_draw = false
+priv fn EventLoop.draw_menu(mut event_loop: EventLoop) needs { Mac, std.Unsafe } {
+    let state        = AppState { has_keys: event_loop.key_tap is .Some(_), at_login: bloody.mac.opens_at_login() }
+    event_loop.drawn = draw(event_loop.menu, menu_lines(event_loop.controller, event_loop.volume, state), event_loop.receiver)
+    let slider       = event_loop.drawn.sliders.find({ candidate => candidate.target is .Volume(_) })
+    bloody.mac.set_volume_slider(event_loop.receiver, slider.map({ move candidate => candidate.control }))
+    event_loop.must_draw = false
 }
 
-priv fn EventLoop.next_wait_ms(e: EventLoop) -> u64 needs { std.sys.Clock } {
-    let plans = [e.screens_at, e.output_at, e.controller.next_check_ms(), e.volume.next_check_ms()]
-    wait_ms(now_ms(), plans, if e.key_tap is .Some(_) { LONG_WAIT_MS } else { PERMISSION_MS })
+priv fn EventLoop.next_wait_ms(event_loop: EventLoop) -> u64 needs { std.sys.Clock } {
+    let plans = [event_loop.screens_at, event_loop.output_at, event_loop.controller.next_check_ms(), event_loop.volume.next_check_ms()]
+    wait_ms(now_ms(), plans, if event_loop.key_tap is .Some(_) { LONG_WAIT_MS } else { PERMISSION_MS })
 }
 
-priv fn EventLoop.plan_work(mut e: EventLoop, inbox: bloody.mac.Inbox) needs { Mac, std.sys.Clock } {
+priv fn EventLoop.plan_work(mut event_loop: EventLoop, inbox: bloody.mac.Inbox) needs { Mac, std.sys.Clock } {
     let settled = now_ms() + SETTLE_MS
-    if inbox.woke                          { e.controller.wake(now_ms())   }
-    if inbox.screens_changed || inbox.woke { e.screens_at = .Some(settled) }
-    if inbox.output_changed                { e.output_at = .Some(settled)  }
-    if inbox.tap_stopped                   { e.enable_keys(true)           }
+    if inbox.woke                          { event_loop.controller.wake(now_ms())   }
+    if inbox.screens_changed || inbox.woke { event_loop.screens_at = .Some(settled) }
+    if inbox.output_changed                { event_loop.output_at = .Some(settled)  }
+    if inbox.tap_stopped                   { event_loop.enable_keys(true)           }
 }
 
 /// Sliders and keys. The sliders come first: a key press while the menu was open must not undo one.
-priv fn EventLoop.apply_input(mut e: EventLoop, inbox: bloody.mac.Inbox) needs { Mac, bloody.core.SettingsFile, std.sys.Clock } {
+priv fn EventLoop.apply_input(mut event_loop: EventLoop, inbox: bloody.mac.Inbox) needs { Mac, bloody.core.SettingsFile, std.sys.Clock } {
     if inbox.slid {
-        for s in e.drawn.sliders {
-            let value = bloody.mac.slider_value(s.control)
-            match s.target {
-                .Brightness(id) => e.controller.set_brightness(id, value)
-                .Volume(_)      => e.volume.set(value, now_ms())
+        for slider in event_loop.drawn.sliders {
+            let value = bloody.mac.slider_value(slider.control)
+            match slider.target {
+                .Brightness(id) => event_loop.controller.set_brightness(id, value)
+                .Volume(_)      => event_loop.volume.set(value, now_ms())
             }
         }
     }
-    if inbox.steps != 0 { e.controller.step_brightness(inbox.step_display, inbox.steps) }
-    e.volume.step(inbox.volume_steps, now_ms())
-    for _ in 0..inbox.mutes { e.volume.toggle_mute(now_ms()) }
-    if inbox.slid || inbox.steps != 0 || inbox.volume_steps != 0 || inbox.mutes != 0 { e.must_draw = true }
+    if inbox.steps != 0 { event_loop.controller.step_brightness(inbox.step_display, inbox.steps) }
+    event_loop.volume.step(inbox.volume_steps, now_ms())
+    for _ in 0..inbox.mutes { event_loop.volume.toggle_mute(now_ms()) }
+    if inbox.slid || inbox.steps != 0 || inbox.volume_steps != 0 || inbox.mutes != 0 { event_loop.must_draw = true }
 }
 
 /// False when the app must end. A tag of zero means that the user selected nothing.
-priv fn EventLoop.run_command(mut e: EventLoop, tag: i64) -> bool needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.Unsafe } {
+priv fn EventLoop.run_command(mut event_loop: EventLoop, tag: i64) -> bool needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.Unsafe } {
     if tag <= 0 { return true }
-    e.must_draw        = true
-    let .Some(command) = e.drawn.commands.get_cloned(tag.to_u64() - 1) else { return true }
+    event_loop.must_draw = true
+    let .Some(command)   = event_loop.drawn.commands.get_cloned(tag.to_u64() - 1) else { return true }
     // A question stops this loop, and a stopped loop delays every key press. So the tap rests.
-    e.enable_keys(false)
-    let go_on = e.perform(command)
-    e.enable_keys(true)
-    bloody.mac.drop_click(e.receiver)
+    event_loop.enable_keys(false)
+    let go_on = event_loop.perform(command)
+    event_loop.enable_keys(true)
+    bloody.mac.drop_click(event_loop.receiver)
     go_on
 }
 
-priv fn EventLoop.perform(mut e: EventLoop, command: Command) -> bool needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs } {
+priv fn EventLoop.perform(mut event_loop: EventLoop, command: Command) -> bool needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs } {
     match command {
-        .SetMode { id, mode } => e.controller.set_mode(id, mode)
-        .SaveShape(id)        => e.controller.save_shape(id)
-        .ImportShape(id)      => import(mut e.controller, id)
-        .ForgetShape(id)      => e.controller.forget_shape(id)
-        .ToggleMute           => e.volume.toggle_mute(now_ms())
+        .SetMode { id, mode } => event_loop.controller.set_mode(id, mode)
+        .SaveShape(id)        => event_loop.controller.save_shape(id)
+        .ImportShape(id)      => import(mut event_loop.controller, id)
+        .ForgetShape(id)      => event_loop.controller.forget_shape(id)
+        .ToggleMute           => event_loop.volume.toggle_mute(now_ms())
         .AllowKeys            => bloody.mac.ask_for_keys()
         .OpenAtLogin(on)      => {
             if !bloody.mac.set_opens_at_login(on) { bloody.core.Dialog.tell("macOS did not change the login setting.") }
@@ -150,8 +150,8 @@ priv fn EventLoop.perform(mut e: EventLoop, command: Command) -> bool needs { Ma
     true
 }
 
-priv fn EventLoop.enable_keys(e: EventLoop, on: bool) needs { bloody.mac.Quartz } {
-    if e.key_tap is .Some(tap) { bloody.mac.Quartz.enable_tap(tap, on) }
+priv fn EventLoop.enable_keys(event_loop: EventLoop, on: bool) needs { bloody.mac.Quartz } {
+    if event_loop.key_tap is .Some(tap) { bloody.mac.Quartz.enable_tap(tap, on) }
 }
 
 priv fn now_ms() -> u64 needs { std.sys.Clock } { std.sys.Clock.now() / 1_000_000 }
@@ -168,14 +168,14 @@ priv fn wait_ms(now: u64, plans: [Option<u64>], longest: u64) -> u64 {
 priv fn handle_one_event(app: bloody.mac.Obj, wait: u64) needs { bloody.mac.Cocoa } {
     let until = bloody.mac.Cocoa.date_in(bloody.mac.Cocoa.date_class(), wait.to_f64() / 1000.0)
     let event = bloody.mac.Cocoa.next_event(app, ANY_EVENT, until, bloody.mac.text(bloody.mac.DEFAULT_MODE), true)
-    if event is .Some(e) { bloody.mac.Cocoa.send_event(app, e) }
+    if event is .Some(received) { bloody.mac.Cocoa.send_event(app, received) }
 }
 
-priv fn import(mut c: bloody.core.Controller, id: u32) needs { Mac, bloody.core.SettingsFile, std.sys.Fs } {
+priv fn import(mut controller: bloody.core.Controller, id: u32) needs { Mac, bloody.core.SettingsFile, std.sys.Fs } {
     let .Some(path) = bloody.mac.choose_file() else { return }
     let contents    = std.bytes.Bytes.new()
     try { let _ = std.sys.Fs.read_into(path, mut contents)? } catch {
         std.sys.IoError { .. } => return bloody.core.Dialog.tell("The app cannot read this file.")
     }
-    c.import_shape(id, contents)
+    controller.import_shape(id, contents)
 }

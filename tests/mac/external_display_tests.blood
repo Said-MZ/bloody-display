@@ -2,8 +2,8 @@
 namespace bloody.mac
 
 fn external() -> bloody.core.Display needs { bloody.core.Screens } fails { std.NotFound } {
-    for d in bloody.core.Screens.list() {
-        if !d.built_in { return d.clone() }
+    for display in bloody.core.Screens.list() {
+        if !display.built_in { return display.clone() }
     }
     fail std.NotFound {}
 }

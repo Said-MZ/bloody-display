@@ -22,7 +22,7 @@ priv fn read_monitor_volume(port: u64) -> Option<bloody.core.Reading> needs { Ke
         std.sys.Clock.sleep(READ_WAIT)
         let answer: Vec<u8> = Vec.filled<u8>(ANSWER_BYTES, 0)
         if Kernel.read_monitor(link, MONITOR, HOST, mut answer, ANSWER_BYTES.to_u32()) != 0 { continue }
-        if volume_answer(answer) is .Some(r) { return .Some(r) }
+        if volume_answer(answer) is .Some(reading) { return .Some(reading) }
     }
     .None
 }
@@ -50,12 +50,12 @@ priv fn volume_command(value: u32) -> Vec<u8> {
 }
 
 /// `None` for noise. An adapter that blocks the commands still returns bytes.
-priv fn volume_answer(b: Vec<u8>) -> Option<bloody.core.Reading> {
-    if b.len() < ANSWER_BYTES { return .None }
-    let head = b.view_of()[..5]
-    if !head.eq([0x6E, 0x88, 0x02, 0x00, VOLUME_CODE]) || checksum(ANSWER_START, b.view_of()[..10]) != b[10] { return .None }
-    let max = std.bytes.load_u16_be(b, 6).to_u32()
-    let now = std.bytes.load_u16_be(b, 8).to_u32()
+priv fn volume_answer(answer: Vec<u8>) -> Option<bloody.core.Reading> {
+    if answer.len() < ANSWER_BYTES { return .None }
+    let head = answer.view_of()[..5]
+    if !head.eq([0x6E, 0x88, 0x02, 0x00, VOLUME_CODE]) || checksum(ANSWER_START, answer.view_of()[..10]) != answer[10] { return .None }
+    let max = std.bytes.load_u16_be(answer, 6).to_u32()
+    let now = std.bytes.load_u16_be(answer, 8).to_u32()
     if max == 0 || now > max { return .None }
     .Some(bloody.core.Reading { now, max })
 }
@@ -68,6 +68,6 @@ priv fn signed(move packet: Vec<u8>) -> Vec<u8> {
 
 priv fn checksum(start: u8, bytes: [u8]) -> u8 {
     let sum = start
-    for b in bytes { sum ^= b }
+    for byte in bytes { sum ^= byte }
     sum
 }

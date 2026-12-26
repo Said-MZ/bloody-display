@@ -37,8 +37,8 @@ pub fn Owned.keep_until_exit(move object: Owned) -> Obj {
 
 /// Displays, modes, color tables and the keyboard tap.
 pub extern service Quartz {
-    fn online(max: u32, @ptr mut ids: [u32], mut count: u32)                  -> i32 = "CGGetOnlineDisplayList";
-    fn at_point(move p: Point, max: u32, @ptr mut ids: [u32], mut count: u32) -> i32 = "CGGetDisplaysWithPoint";
+    fn online(max: u32, @ptr mut ids: [u32], mut count: u32)                      -> i32 = "CGGetOnlineDisplayList";
+    fn at_point(move point: Point, max: u32, @ptr mut ids: [u32], mut count: u32) -> i32 = "CGGetDisplaysWithPoint";
     fn vendor(id: u32)                            -> u32 = "CGDisplayVendorNumber";
     fn model(id: u32)                             -> u32 = "CGDisplayModelNumber";
     fn serial(id: u32)                            -> u32 = "CGDisplaySerialNumber";
@@ -121,30 +121,30 @@ pub extern service Cocoa {
     fn extra_bytes(object: Obj)                -> std.ffi.MutPtr<Inbox> = "object_getIndexedIvars";
 
     fn retain(object: Obj) -> Owned = "objc_retain";
-    @objc("performSelectorOnMainThread:withObject:waitUntilDone:") fn on_main(o: Obj, action: Selector, argument: Option<Obj>, wait: bool);
+    @objc("performSelectorOnMainThread:withObject:waitUntilDone:") fn on_main(object: Obj, action: Selector, argument: Option<Obj>, wait: bool);
 
-    @objc_class("NSObject")                fn object_class()                             -> Class;
-    @objc_class("NSString")                fn string_class()                             -> Class;
-    @objc("stringWithUTF8String:")         fn string(c: Class, text: std.ffi.CStr)       -> Obj;
-    @objc("UTF8String")                    fn utf8(s: Obj)                               -> std.ffi.CStr;
-    @objc_class("NSNumber")                fn number_class()                             -> Class;
-    @objc("numberWithBool:")               fn number(c: Class, value: bool)              -> Obj;
-    @objc("unsignedIntValue")              fn u32_value(n: Obj)                          -> u32;
-    @objc_class("NSDictionary")            fn dictionary_class()                         -> Class;
-    @objc("dictionaryWithObject:forKey:")  fn dictionary(c: Class, value: Obj, key: Obj) -> Obj;
-    @objc("objectForKey:")                 fn value_for(d: Obj, key: Obj)                -> Option<Obj>;
-    @objc("count")                         fn count(list: Obj)                           -> u64;
-    @objc("objectAtIndex:")                fn item_at(list: Obj, index: u64)             -> Obj;
-    @objc_class("NSDate")                  fn date_class()                               -> Class;
-    @objc("dateWithTimeIntervalSinceNow:") fn date_in(c: Class, seconds: f64)            -> Obj;
+    @objc_class("NSObject")                fn object_class()                           -> Class;
+    @objc_class("NSString")                fn string_class()                           -> Class;
+    @objc("stringWithUTF8String:")         fn string(class: Class, text: std.ffi.CStr) -> Obj;
+    @objc("UTF8String")                    fn utf8(text: Obj)                          -> std.ffi.CStr;
+    @objc_class("NSNumber")                fn number_class()                           -> Class;
+    @objc("numberWithBool:")               fn number(class: Class, value: bool)        -> Obj;
+    @objc("unsignedIntValue")              fn u32_value(number: Obj)                   -> u32;
+    @objc_class("NSDictionary")            fn dictionary_class()                       -> Class;
+    @objc("dictionaryWithObject:forKey:")  fn dictionary(class: Class, value: Obj, key: Obj) -> Obj;
+    @objc("objectForKey:")                 fn value_for(dictionary: Obj, key: Obj)           -> Option<Obj>;
+    @objc("count")                         fn count(list: Obj)                               -> u64;
+    @objc("objectAtIndex:")                fn item_at(list: Obj, index: u64)                 -> Obj;
+    @objc_class("NSDate")                  fn date_class()                        -> Class;
+    @objc("dateWithTimeIntervalSinceNow:") fn date_in(class: Class, seconds: f64) -> Obj;
 
-    @objc_class("NSScreen")    fn screen_class()             -> Class;
-    @objc("screens")           fn screens(c: Class)          -> Obj;
-    @objc("localizedName")     fn screen_name(s: Obj)        -> Obj;
-    @objc("deviceDescription") fn screen_description(s: Obj) -> Obj;
+    @objc_class("NSScreen")    fn screen_class()                  -> Class;
+    @objc("screens")           fn screens(class: Class)           -> Obj;
+    @objc("localizedName")     fn screen_name(screen: Obj)        -> Obj;
+    @objc("deviceDescription") fn screen_description(screen: Obj) -> Obj;
 
     @objc_class("NSApplication")        fn app_class()                       -> Class;
-    @objc("sharedApplication")          fn app(c: Class)                     -> Obj;
+    @objc("sharedApplication")          fn app(class: Class)                 -> Obj;
     @objc("setActivationPolicy:")       fn set_policy(app: Obj, policy: i64) -> bool;
     @objc("finishLaunching")            fn finish_launching(app: Obj);
     @objc("activateIgnoringOtherApps:") fn activate(app: Obj, ignore: bool);
@@ -153,24 +153,24 @@ pub extern service Cocoa {
     @objc("postEvent:atStart:") fn post_event(app: Obj, event: Obj, at_start: bool);
     @objc_class("NSEvent")      fn event_class() -> Class;
     @objc("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:")
-    fn make_event(c: Class, kind: u64, move at: Point, flags: u64, time: f64, window: i64, context: Option<Obj>, subtype: i16, data1: i64, data2: i64) -> Obj;
-    @objc("eventWithCGEvent:") fn event_from(c: Class, event: Obj) -> Option<Obj>;
-    @objc("subtype")           fn event_subtype(e: Obj)            -> i16;
-    @objc("data1")             fn event_data(e: Obj)               -> i64;
+    fn make_event(class: Class, kind: u64, move at: Point, flags: u64, time: f64, window: i64, context: Option<Obj>, subtype: i16, data1: i64, data2: i64) -> Obj;
+    @objc("eventWithCGEvent:") fn event_from(class: Class, event: Obj) -> Option<Obj>;
+    @objc("subtype")           fn event_subtype(event: Obj)            -> i16;
+    @objc("data1")             fn event_data(event: Obj)               -> i64;
 
-    @objc_class("NSStatusBar")     fn status_bar_class()                 -> Class;
-    @objc("systemStatusBar")       fn status_bar(c: Class)               -> Obj;
-    @objc("statusItemWithLength:") fn status_item(bar: Obj, length: f64) -> Obj;
-    @objc("button")                fn button(item: Obj)                  -> Obj;
+    @objc_class("NSStatusBar")     fn status_bar_class()                   -> Class;
+    @objc("systemStatusBar")       fn status_bar(class: Class)             -> Obj;
+    @objc("statusItemWithLength:") fn status_item(bar: Obj, length: f64)   -> Obj;
+    @objc("button")                fn button(item: Obj)                    -> Obj;
     @objc("setImage:")             fn set_image(button: Obj, image: Option<Obj>);
-    @objc_class("NSImage")         fn image_class()                      -> Class;
+    @objc_class("NSImage")         fn image_class()                        -> Class;
     /// A file in the resources of the app. macOS recolors it, because its name ends in `Template`.
-    @objc("imageNamed:")           fn image_named(c: Class, name: Obj)   -> Option<Obj>;
-    @objc("imageWithSystemSymbolName:accessibilityDescription:") fn symbol(c: Class, name: Obj, description: Obj) -> Option<Obj>;
-    @objc_class("NSMenu")         fn menu_class()        -> Class;
-    @objc_class("NSMenuItem")     fn item_class()        -> Class;
-    @objc("new")                  fn make(c: Class)      -> Owned;
-    @objc("separatorItem")        fn separator(c: Class) -> Obj;
+    @objc("imageNamed:")           fn image_named(class: Class, name: Obj) -> Option<Obj>;
+    @objc("imageWithSystemSymbolName:accessibilityDescription:") fn symbol(class: Class, name: Obj, description: Obj) -> Option<Obj>;
+    @objc_class("NSMenu")         fn menu_class()            -> Class;
+    @objc_class("NSMenuItem")     fn item_class()            -> Class;
+    @objc("new")                  fn make(class: Class)      -> Owned;
+    @objc("separatorItem")        fn separator(class: Class) -> Obj;
     @objc("setAutoenablesItems:") fn set_auto_enable(menu: Obj, on: bool);
     @objc("removeAllItems")       fn clear(menu: Obj);
     @objc("addItem:")             fn add_item(menu: Obj, item: Obj);
@@ -182,67 +182,67 @@ pub extern service Cocoa {
     @objc("setTarget:")           fn set_target(item: Obj, target: Obj);
     @objc("setAction:")           fn set_action(item: Obj, action: Selector);
     @objc("setTag:")              fn set_tag(item: Obj, tag: i64);
-    @objc("tag")                  fn tag(item: Obj)      -> i64;
+    @objc("tag")                  fn tag(item: Obj)          -> i64;
     @objc("setState:")            fn set_state(item: Obj, state: i64);
     @objc("setEnabled:")          fn set_enabled(item: Obj, on: bool);
 
     /// Only for `init_view`, which takes the result over.
-    @objc("alloc")                  fn alloc(c: Class)                     -> Obj;
-    @objc_class("NSView")           fn view_class()                        -> Class;
-    @objc("initWithFrame:")         fn init_view(v: Obj, move frame: Rect) -> Owned;
-    @objc("setFrame:")              fn set_frame(v: Obj, move frame: Rect);
-    @objc("setAutoresizingMask:")   fn set_resizing(v: Obj, mask: u64);
-    @objc("addSubview:")            fn add_view(v: Obj, child: Obj);
+    @objc("alloc")                  fn alloc(class: Class)                      -> Obj;
+    @objc_class("NSView")           fn view_class()                             -> Class;
+    @objc("initWithFrame:")         fn init_view(object: Obj, move frame: Rect) -> Owned;
+    @objc("setFrame:")              fn set_frame(object: Obj, move frame: Rect);
+    @objc("setAutoresizingMask:")   fn set_resizing(object: Obj, mask: u64);
+    @objc("addSubview:")            fn add_view(object: Obj, child: Obj);
     @objc("setView:")               fn set_view(item: Obj, view: Obj);
-    @objc("setAccessibilityLabel:") fn set_label(v: Obj, label: Obj);
-    @objc_class("NSImageView")      fn image_view_class()                  -> Class;
-    @objc("imageViewWithImage:")    fn image_view(c: Class, image: Obj)    -> Obj;
-    @objc_class("NSSlider")         fn slider_class()                      -> Class;
-    @objc("sliderWithValue:minValue:maxValue:target:action:") fn slider(c: Class, value: f64, min: f64, max: f64, target: Obj, action: Selector) -> Obj;
-    @objc("doubleValue")            fn double_value(control: Obj)       -> f64;
+    @objc("setAccessibilityLabel:") fn set_label(object: Obj, label: Obj);
+    @objc_class("NSImageView")      fn image_view_class()                       -> Class;
+    @objc("imageViewWithImage:")    fn image_view(class: Class, image: Obj)     -> Obj;
+    @objc_class("NSSlider")         fn slider_class()                           -> Class;
+    @objc("sliderWithValue:minValue:maxValue:target:action:") fn slider(class: Class, value: f64, min: f64, max: f64, target: Obj, action: Selector) -> Obj;
+    @objc("doubleValue")            fn double_value(control: Obj)           -> f64;
     @objc("setDoubleValue:")        fn set_double_value(control: Obj, value: f64);
-    @objc("cell")                   fn cell(control: Obj)               -> Obj;
-    @objc("representedObject")      fn represented(cell: Obj)           -> Obj;
+    @objc("cell")                   fn cell(control: Obj)                   -> Obj;
+    @objc("representedObject")      fn represented(cell: Obj)               -> Obj;
     @objc("setRepresentedObject:")  fn set_represented(cell: Obj, object: Obj);
-    @objc("numberWithUnsignedInt:") fn u32_number(c: Class, value: u32) -> Obj;
+    @objc("numberWithUnsignedInt:") fn u32_number(class: Class, value: u32) -> Obj;
 
-    @objc_class("NSNotificationCenter")        fn center_class()           -> Class;
-    @objc("defaultCenter")                     fn default_center(c: Class) -> Obj;
-    @objc_class("NSWorkspace")                 fn workspace_class()        -> Class;
-    @objc("sharedWorkspace")                   fn workspace(c: Class)      -> Obj;
-    @objc("notificationCenter")                fn workspace_center(w: Obj) -> Obj;
+    @objc_class("NSNotificationCenter")        fn center_class()                   -> Class;
+    @objc("defaultCenter")                     fn default_center(class: Class)     -> Obj;
+    @objc_class("NSWorkspace")                 fn workspace_class()                -> Class;
+    @objc("sharedWorkspace")                   fn workspace(class: Class)          -> Obj;
+    @objc("notificationCenter")                fn workspace_center(workspace: Obj) -> Obj;
     @objc("addObserver:selector:name:object:") fn observe(center: Obj, observer: Obj, action: Selector, name: Obj, object: Option<Obj>);
 
-    @objc_class("NSOpenPanel") fn panel_class()         -> Class;
-    @objc("openPanel")         fn open_panel(c: Class)  -> Obj;
-    @objc("runModal")          fn run_modal(panel: Obj) -> i64;
-    @objc("URL")               fn url(panel: Obj)       -> Option<Obj>;
-    @objc("path")              fn url_path(url: Obj)    -> Option<Obj>;
+    @objc_class("NSOpenPanel") fn panel_class()            -> Class;
+    @objc("openPanel")         fn open_panel(class: Class) -> Obj;
+    @objc("runModal")          fn run_modal(panel: Obj)    -> i64;
+    @objc("URL")               fn url(panel: Obj)          -> Option<Obj>;
+    @objc("path")              fn url_path(url: Obj)       -> Option<Obj>;
 
-    @objc_class("SMAppService")        fn login_class()                              -> Class;
-    @objc("mainAppService")            fn login_item(c: Class)                       -> Obj;
-    @objc("status")                    fn login_status(s: Obj)                       -> i64;
-    @objc("registerAndReturnError:")   fn register_login(s: Obj, error: Option<Obj>) -> bool;
-    @objc("unregisterAndReturnError:") fn unregister_login(s: Obj, error: Option<Obj>) -> bool;
+    @objc_class("SMAppService")        fn login_class()              -> Class;
+    @objc("mainAppService")            fn login_item(class: Class)   -> Obj;
+    @objc("status")                    fn login_status(service: Obj) -> i64;
+    @objc("registerAndReturnError:")   fn register_login(service: Obj, error: Option<Obj>)   -> bool;
+    @objc("unregisterAndReturnError:") fn unregister_login(service: Obj, error: Option<Obj>) -> bool;
 }
 
 /// The run loop mode of the event loop. An open menu uses another one.
 pub const DEFAULT_MODE: str = "kCFRunLoopDefaultMode"
 
-/// Runs `f`, then frees the temporary objects that macOS made in it.
+/// Runs `body`, then frees the temporary objects that macOS made in it.
 @inline
-pub fn with_pool<R>(f: () -> R from { f }) -> R needs { Cocoa } {
+pub fn with_pool<R>(body: () -> R from { body }) -> R needs { Cocoa } {
     let pool = Cocoa.push_pool()
     defer Cocoa.pop_pool(pool)
-    f()
+    body()
 }
 
 /// A temporary `NSString`, which is also a `CFString`. Text with a NUL character becomes empty.
-pub fn text(s: str) -> Obj needs { Cocoa } {
+pub fn text(value: str) -> Obj needs { Cocoa } {
     provide { std.mem.Arena } {
-        let c = std.ffi.CStr.from_str(s) ?? c""
-        Cocoa.string(Cocoa.string_class(), c)
+        let bytes = std.ffi.CStr.from_str(value) ?? c""
+        Cocoa.string(Cocoa.string_class(), bytes)
     }
 }
 
-priv fn text_of(s: Obj) -> str needs { Cocoa } { Cocoa.utf8(s).to_str() ?? "" }
+priv fn text_of(object: Obj) -> str needs { Cocoa } { Cocoa.utf8(object).to_str() ?? "" }
