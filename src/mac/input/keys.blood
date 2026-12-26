@@ -59,14 +59,17 @@ pub fn start_key_tap(receiver: Obj) -> Option<Obj> needs { Quartz, Kernel, Cocoa
     let mask = (one << KEY_DOWN) | (one << KEY_UP) | (one << SYSTEM_DEFINED)
     // A session tap, in front of the other taps, that can remove events.
     let .Some(tap) = Quartz.create_tap(1, 0, 0, mask, Callbacks.on_key(), Cocoa.extra_bytes(receiver)) else { return .None }
-    let .Some(source) = Kernel.make_source(.None, tap, 0) else { return .None }
+    let .Some(source) = Kernel.make_source(.None, tap.as_obj(), 0) else {
+        tap.release()
+        return .None
+    }
+    defer source.release()
     // Without the second mode, an open menu delays every key press. `kCFRunLoopCommonModes` had no effect as text.
     with_pool() {
-        Kernel.add_source(Kernel.main_run_loop(), source, text(DEFAULT_MODE))
-        Kernel.add_source(Kernel.main_run_loop(), source, text("NSEventTrackingRunLoopMode"))
+        Kernel.add_source(Kernel.main_run_loop(), source.as_obj(), text(DEFAULT_MODE))
+        Kernel.add_source(Kernel.main_run_loop(), source.as_obj(), text("NSEventTrackingRunLoopMode"))
     }
-    Kernel.release(source)
-    .Some(tap)
+    .Some(tap.keep_until_exit())
 }
 
 /// Shows the macOS window that asks for the Accessibility permission.

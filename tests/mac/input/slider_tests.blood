@@ -13,7 +13,9 @@ test "the sliders change the monitor from their callbacks" {
         let original = bloody.core.ColorTables.read(d.id)
         let peak = original.len() / 3 - 1
         let receiver = make_receiver()
-        let item = Cocoa.make(Cocoa.item_class())
+        let owned = Cocoa.make(Cocoa.item_class())
+        defer owned.release()
+        let item = owned.as_obj()
 
         let other = if before.now > 0 { before.now - 1 } else { 1 }
         let volume = make_slider(item, SliderSpec {

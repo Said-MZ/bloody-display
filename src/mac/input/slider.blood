@@ -23,7 +23,9 @@ pub struct SliderSpec {
 
 /// The slider keeps the last value that the monitor got, as its represented object.
 pub fn make_slider(item: Obj, spec: SliderSpec, receiver: Obj) -> Obj needs { Cocoa, Kernel } {
-    let row = Cocoa.init_view(Cocoa.alloc(Cocoa.view_class()), Rect { x: 0.0, y: 0.0, width: 240.0, height: HEIGHT })
+    let owned = Cocoa.init_view(Cocoa.alloc(Cocoa.view_class()), Rect { x: 0.0, y: 0.0, width: 240.0, height: HEIGHT })
+    defer owned.release()
+    let row = owned.as_obj()
     Cocoa.set_resizing(row, WIDTH_SIZABLE)
     let slider = Cocoa.slider(Cocoa.slider_class(), spec.value.to_f64(), spec.min.to_f64(), spec.max.to_f64(), receiver, spec.action)
     Cocoa.set_frame(slider, Rect { x: 42.0, y: 4.0, width: 184.0, height: 20.0 })
@@ -38,7 +40,6 @@ pub fn make_slider(item: Obj, spec: SliderSpec, receiver: Obj) -> Obj needs { Co
     }
     Cocoa.add_view(row, slider)
     Cocoa.set_view(item, row)
-    Kernel.release(row)
     slider
 }
 

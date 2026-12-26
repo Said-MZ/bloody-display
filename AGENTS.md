@@ -42,6 +42,7 @@ Blood is new, so your memory of it is probably wrong. Do not write it from memor
 10. Update the documents in the same change as the code.
 11. Write tests in `tests/`, in the same folder and with the same name as the source file. Add `_tests` to the name.
 12. Search Blood's library with `blood map --sig` before you write a helper. Mark each item `priv` when no other file needs it.
+13. A native function that gives the app an object to release returns `Owned`. Write `defer x.release()` directly after it, or call `keep_until_exit` when macOS needs the object until the app ends. The compiler refuses a forgotten release. When C writes the object to a `mut` parameter, call `Owned.from_out` at once, because the compiler cannot check that step.
 
 ## Work process
 
