@@ -25,7 +25,7 @@ pub fn format(text: str) -> str {
 }
 
 /// True when both texts have the same words on the same lines. Spaces and blank lines do not count.
-pub fn same_code(a: str, b: str) -> bool { code_of(a) == code_of(b) }
+pub fn same_code(before: str, after: str) -> bool { code_of(before) == code_of(after) }
 
 priv fn code_of(text: str) -> Vec<Vec<str>> { [[word.text.clone() for word in line.words] for line in scan(text) if !line.words.is_empty()] }
 

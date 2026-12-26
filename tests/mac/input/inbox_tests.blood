@@ -7,9 +7,9 @@ test "a read empties the inbox but keeps what the callbacks need" {
         assert !take_inbox(receiver).slid
         set_owns_volume(receiver, true)
         set_volume_slider(receiver, .Some(receiver))
-        change(Cocoa.extra_bytes(receiver)) { mut i =>
-            i.tag  = 3
-            i.slid = true
+        change(Cocoa.extra_bytes(receiver)) { mut inbox =>
+            inbox.tag  = 3
+            inbox.slid = true
         }
         let first = take_inbox(receiver)
         assert first.tag == 3 && first.slid

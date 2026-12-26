@@ -18,28 +18,28 @@ test "damaged screen data is refused" {
     assert ScreenData.parse_file(std.bytes.of_str("not hexadecimal")) is .None
 }
 
-test "one wrong byte is always refused" (seed: u64, mut t: std.Tape) {
+test "one wrong byte is always refused" (seed: u64, mut tape: std.Tape) {
     let bytes  = good_data(3).bytes()
-    let at     = t.pick(bytes.len())
-    bytes[at] ^= t.uint_span(1, 255).to_u8()
+    let at     = tape.pick(bytes.len())
+    bytes[at] ^= tape.uint_span(1, 255).to_u8()
     assert ScreenData.parse(bytes) is .None
 }
 
-test "a random file is refused without a crash" (seed: u64, mut t: std.Tape) {
+test "a random file is refused without a crash" (seed: u64, mut tape: std.Tape) {
     // The header lets the file reach the later checks.
     let bytes = HEADER.to_vec()
-    bytes.push_bytes(t.bytes(300))
+    bytes.push_bytes(tape.bytes(300))
     assert ScreenData.parse_file(bytes) is .None
     assert ScreenData.parse_file(std.bytes.of_str(std.enc.hex_str(bytes))) is .None
-    assert ScreenData.parse_file(std.bytes.of_str(t.ascii(300)))           is .None
+    assert ScreenData.parse_file(std.bytes.of_str(tape.ascii(300)))        is .None
 }
 
-test "all valid screen data survives a file, raw or as text" (seed: u64, mut t: std.Tape) {
-    let bytes: Vec<u8> = [t.draw<u8>() for _ in 0..BLOCK]
-    for i in 0..HEADER.len() { bytes[i] = HEADER[i] }
+test "all valid screen data survives a file, raw or as text" (seed: u64, mut tape: std.Tape) {
+    let bytes: Vec<u8> = [tape.draw<u8>() for _ in 0..BLOCK]
+    for index in 0..HEADER.len() { bytes[index] = HEADER[index] }
     bytes[126]      = 0
     bytes[127]      = 0
-    bytes[127]      = (0u8).wrapping_sub(bytes.fold(0u8, { sum, b => sum.wrapping_add(b) }))
+    bytes[127]      = (0u8).wrapping_sub(bytes.fold(0u8, { sum, byte => sum.wrapping_add(byte) }))
     let .Some(data) = ScreenData.parse(bytes) else { return assert false }
     assert ScreenData.parse_file(bytes)                           == .Some(data.clone())
     assert ScreenData.parse_file(std.bytes.of_str(data.to_hex())) == .Some(data)

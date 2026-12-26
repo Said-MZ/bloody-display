@@ -27,17 +27,17 @@ pub fn Settings.load() -> Settings needs { SettingsFile, Dialog } {
     Settings { saved: loaded ?? [], can_save, told_save_failed: false }
 }
 
-pub fn Settings.get(s: Settings, monitor: Monitor) -> Saved {
+pub fn Settings.get(settings: Settings, monitor: Monitor) -> Saved {
     let key = monitor.key()
-    s.saved.find({ one => one.monitor == key }) ?? Saved { monitor: key, brightness: FULL, screen_data: "", automatic: false }
+    settings.saved.find({ one => one.monitor == key }) ?? Saved { monitor: key, brightness: FULL, screen_data: "", automatic: false }
 }
 
-pub fn Settings.put(mut s: Settings, move one: Saved) needs { SettingsFile, Dialog } {
-    match s.saved.find_index({ old => old.monitor == one.monitor }) {
-        .Some(i) => { s.saved[i] = one }
-        .None    => s.saved.push(one)
+pub fn Settings.put(mut settings: Settings, move one: Saved) needs { SettingsFile, Dialog } {
+    match settings.saved.find_index({ old => old.monitor == one.monitor }) {
+        .Some(index) => { settings.saved[index] = one }
+        .None        => settings.saved.push(one)
     }
-    if !s.can_save || SettingsFile.save(s.saved) || s.told_save_failed { return }
-    s.told_save_failed = true
+    if !settings.can_save || SettingsFile.save(settings.saved) || settings.told_save_failed { return }
+    settings.told_save_failed = true
     Dialog.tell("The app could not save its settings.")
 }

@@ -3,8 +3,8 @@ namespace bloody.core
 
 test "a mode becomes permanent only after the user keeps it" {
     provide { Mac } {
-        let c = started()
-        c.set_mode(2, SLOW)
+        let controller = started()
+        controller.set_mode(2, SLOW)
         assert Lab.world().questions == 1
         assert Lab.world().permanent == .Some(SLOW)
     }
@@ -12,219 +12,219 @@ test "a mode becomes permanent only after the user keeps it" {
 
 test "a mode goes back when the user does not keep it" {
     provide { Mac } {
-        Lab.change({ mut w => w.answer = false })
-        let c = started()
-        c.set_mode(2, SMALL)
+        Lab.change({ mut world => world.answer = false })
+        let controller = started()
+        controller.set_mode(2, SMALL)
         assert Lab.world().mode == WIDE
     }
 }
 
 test "a refused mode gives a message and no question" {
     provide { Mac } {
-        Lab.change({ mut w => w.refuses = true })
-        let c = started()
-        c.set_mode(2, SMALL)
+        Lab.change({ mut world => world.refuses = true })
+        let controller = started()
+        controller.set_mode(2, SMALL)
         assert Lab.world().questions == 0 && Lab.world().messages == 1
     }
 }
 
 test "a saved shape comes back after the screen loses it" {
     provide { Mac } {
-        Lab.change({ mut w => w.active = .Some(good_data(9)) })
-        let c = started()
-        c.save_shape(2)
+        Lab.change({ mut world => world.active = .Some(good_data(9)) })
+        let controller = started()
+        controller.save_shape(2)
         assert Lab.world().questions == 0
-        Lab.change({ mut w => w.active = .Some(good_data(1)) })
-        c.refresh(0)
+        Lab.change({ mut world => world.active = .Some(good_data(1)) })
+        controller.refresh(0)
         assert Lab.world().active == .Some(good_data(9))
     }
 }
 
 test "an imported shape goes back when the user does not keep it" {
     provide { Mac } {
-        Lab.change({ mut w => w.answer = false })
-        let c = started()
-        c.import_shape(2, good_data(9).bytes())
+        Lab.change({ mut world => world.answer = false })
+        let controller = started()
+        controller.import_shape(2, good_data(9).bytes())
         assert Lab.world().applied == 2
         assert Lab.world().active  == .Some(good_data(1))
-        assert !c.saved(LG).automatic
+        assert !controller.saved(LG).automatic
     }
 }
 
 test "import refuses the data of another monitor" {
     provide { Mac } {
-        let c = started()
-        c.import_shape(2, data_for(8, 1).bytes())
+        let controller = started()
+        controller.import_shape(2, data_for(8, 1).bytes())
         assert Lab.world().applied == 0 && Lab.world().messages == 1
     }
 }
 
 test "automatic screen data stops after two failed attempts" {
     provide { Mac } {
-        Lab.change({ mut w =>
-            w.ignores_override = true
-            w.file             = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
+        Lab.change({ mut world =>
+            world.ignores_override = true
+            world.file             = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
         })
-        let c = started()
-        for _ in 0..5 { c.refresh(0) }
+        let controller = started()
+        for _ in 0..5 { controller.refresh(0) }
         assert Lab.world().applied == 2 && Lab.world().messages == 1
-        c.wake(0)
-        c.refresh(0)
+        controller.wake(0)
+        controller.refresh(0)
         assert Lab.world().applied == 3
     }
 }
 
 test "each lost display gets its factory data back" {
     provide { Mac } {
-        Lab.change({ mut w =>
-            let other          = Monitor { vendor: 9, model: 9, serial: 9 }
-            w.second           = .Some(other)
-            w.ignores_override = true
-            w.file             = [
+        Lab.change({ mut world =>
+            let other              = Monitor { vendor: 9, model: 9, serial: 9 }
+            world.second           = .Some(other)
+            world.ignores_override = true
+            world.file             = [
                 Saved { monitor: LG.key(),    brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }
                 Saved { monitor: other.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }
             ]
         })
-        let c = started()
-        Lab.change({ mut w => w.connected = false })
-        c.tick(10_000)
+        let controller = started()
+        Lab.change({ mut world => world.connected = false })
+        controller.tick(10_000)
         assert Lab.world().restored == [0, 1]
     }
 }
 
 test "a second attempt starts the check time again" {
     provide { Mac } {
-        Lab.change({ mut w =>
-            w.ignores_override = true
-            w.file             = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
+        Lab.change({ mut world =>
+            world.ignores_override = true
+            world.file             = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
         })
-        let c = started()
-        c.refresh(9_000)
-        Lab.change({ mut w => w.connected = false })
-        c.tick(10_000)
-        assert c.saved(LG).automatic
-        c.tick(19_000)
+        let controller = started()
+        controller.refresh(9_000)
+        Lab.change({ mut world => world.connected = false })
+        controller.tick(10_000)
+        assert controller.saved(LG).automatic
+        controller.tick(19_000)
         assert Lab.world().restored == [0]
     }
 }
 
 test "an equal monitor that works does not reset the attempt limit" {
     provide { Mac } {
-        Lab.change({ mut w =>
-            w.second           = .Some(LG)
-            w.second_works     = true
-            w.ignores_override = true
-            w.file             = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
+        Lab.change({ mut world =>
+            world.second           = .Some(LG)
+            world.second_works     = true
+            world.ignores_override = true
+            world.file             = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }]
         })
-        let c = started()
-        for _ in 0..8 { c.refresh(0) }
+        let controller = started()
+        for _ in 0..8 { controller.refresh(0) }
         assert Lab.world().applied == 2
     }
 }
 
 test "a wake gives the display more time to come back" {
     provide { Mac } {
-        Lab.change({ mut w => w.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }] })
-        let c = started()
-        Lab.change({ mut w => w.connected = false })
-        c.wake(60_000)
-        c.tick(60_000)
-        assert c.saved(LG).automatic && c.next_check_ms() == .Some(70_000)
+        Lab.change({ mut world => world.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }] })
+        let controller = started()
+        Lab.change({ mut world => world.connected = false })
+        controller.wake(60_000)
+        controller.tick(60_000)
+        assert controller.saved(LG).automatic && controller.next_check_ms() == .Some(70_000)
     }
 }
 
 test "a mode change goes to the selected one of two equal monitors" {
     provide { Mac } {
-        Lab.change({ mut w => w.second = .Some(LG) })
-        let c = started()
-        c.set_mode(3, SLOW)
+        Lab.change({ mut world => world.second = .Some(LG) })
+        let controller = started()
+        controller.set_mode(3, SLOW)
         assert Lab.world().changed_id == 3
     }
 }
 
 test "macOS ends the trial when the display is gone" {
     provide { Mac } {
-        Lab.change({ mut w =>
-            w.answer        = false
-            w.lost_by_trial = true
+        Lab.change({ mut world =>
+            world.answer        = false
+            world.lost_by_trial = true
         })
-        let c = started()
-        c.set_mode(2, SMALL)
+        let controller = started()
+        controller.set_mode(2, SMALL)
         assert Lab.world().ended_trials == 1
     }
 }
 
 test "a stored brightness of zero does not stop the app" {
     provide { Mac } {
-        Lab.change({ mut w => w.file = [Saved { monitor: LG.key(), brightness: 0, screen_data: "", automatic: false }] })
-        let c = started()
-        c.step_brightness(2, -1)
-        assert c.saved(LG).brightness == DIMMEST
+        Lab.change({ mut world => world.file = [Saved { monitor: LG.key(), brightness: 0, screen_data: "", automatic: false }] })
+        let controller = started()
+        controller.step_brightness(2, -1)
+        assert controller.saved(LG).brightness == DIMMEST
     }
 }
 
 test "automatic screen data stops when the display does not come back" {
     provide { Mac } {
-        Lab.change({ mut w => w.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }] })
-        let c = started()
-        assert c.next_check_ms() == .Some(10_000)
-        Lab.change({ mut w => w.connected = false })
-        c.tick(9_999)
-        assert c.saved(LG).automatic
-        c.tick(10_000)
-        assert !c.saved(LG).automatic
+        Lab.change({ mut world => world.file = [Saved { monitor: LG.key(), brightness: 16, screen_data: good_data(9).to_hex(), automatic: true }] })
+        let controller = started()
+        assert controller.next_check_ms() == .Some(10_000)
+        Lab.change({ mut world => world.connected = false })
+        controller.tick(9_999)
+        assert controller.saved(LG).automatic
+        controller.tick(10_000)
+        assert !controller.saved(LG).automatic
         assert Lab.world().active == .Some(good_data(1)) && Lab.world().messages == 1
-        assert c.next_check_ms() is .None
+        assert controller.next_check_ms() is .None
     }
 }
 
 test "forget removes the saved shape and does not touch the picture" {
     provide { Mac } {
-        Lab.change({ mut w => w.active = .Some(good_data(9)) })
-        let c = started()
-        c.save_shape(2)
-        c.forget_shape(2)
-        assert c.saved(LG).screen_data == "" && !c.saved(LG).automatic
+        Lab.change({ mut world => world.active = .Some(good_data(9)) })
+        let controller = started()
+        controller.save_shape(2)
+        controller.forget_shape(2)
+        assert controller.saved(LG).screen_data == "" && !controller.saved(LG).automatic
         assert Lab.world().active == .Some(good_data(9)) && Lab.world().applied == 0
     }
 }
 
 test "keys change only external displays and stop at both ends" {
     provide { Mac } {
-        let c = started()
-        c.step_brightness(1, -1)
-        c.step_brightness(2, 1)
+        let controller = started()
+        controller.step_brightness(1, -1)
+        controller.step_brightness(2, 1)
         assert Lab.world().level == 1.0 && Lab.world().file.len() == 0
-        c.step_brightness(2, -1)
+        controller.step_brightness(2, -1)
         assert Lab.world().level == 0.9375
-        for _ in 0..20 { c.step_brightness(2, -1) }
-        assert c.saved(LG).brightness == DIMMEST
+        for _ in 0..20 { controller.step_brightness(2, -1) }
+        assert controller.saved(LG).brightness == DIMMEST
     }
 }
 
 test "refresh applies the stored brightness again" {
     provide { Mac } {
-        let c = started()
-        c.set_brightness(2, 8)
-        Lab.change({ mut w => w.level = 1.0 })
-        c.refresh(0)
+        let controller = started()
+        controller.set_brightness(2, 8)
+        Lab.change({ mut world => world.level = 1.0 })
+        controller.refresh(0)
         assert Lab.world().level == 0.5
     }
 }
 
 test "full brightness never touches the color tables" {
     provide { Mac } {
-        let c = started()
-        c.stop()
+        let controller = started()
+        controller.stop()
         assert Lab.world().resets == 0
     }
 }
 
 test "a slider that already dimmed the picture does not dim it twice" {
     provide { Mac } {
-        let c = started()
-        Lab.change({ mut w => w.level = 0.5 })
-        c.set_brightness(2, 8)
+        let controller = started()
+        Lab.change({ mut world => world.level = 0.5 })
+        controller.set_brightness(2, 8)
         assert Lab.world().level == 0.5
     }
 }

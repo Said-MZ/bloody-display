@@ -10,10 +10,10 @@ test "a registry path gives the number of the external connection" {
 @tag("hardware")
 test "the screen data belongs to the same monitor" {
     provide { Quartz, Kernel, Cocoa, QuartzScreens, VideoLink } {
-        let d           = external()?
-        let .Some(port) = bloody.core.ScreenLink.port(d.id)    else { return assert false }
-        let .Some(data) = bloody.core.ScreenLink.current(port) else { return assert false }
-        assert data.monitor() == d.monitor
+        let display     = external()?
+        let .Some(port) = bloody.core.ScreenLink.port(display.id) else { return assert false }
+        let .Some(data) = bloody.core.ScreenLink.current(port)    else { return assert false }
+        assert data.monitor() == display.monitor
     }
 }
 
@@ -21,9 +21,9 @@ test "the screen data belongs to the same monitor" {
 @tag("hardware")
 test "macOS accepts the current screen data as an override" {
     provide { Quartz, Kernel, Cocoa, QuartzScreens, VideoLink } {
-        let d           = external()?
-        let .Some(port) = bloody.core.ScreenLink.port(d.id)    else { return assert false }
-        let .Some(data) = bloody.core.ScreenLink.current(port) else { return assert false }
+        let display     = external()?
+        let .Some(port) = bloody.core.ScreenLink.port(display.id) else { return assert false }
+        let .Some(data) = bloody.core.ScreenLink.current(port)    else { return assert false }
         bloody.core.ScreenLink.override_with(port, data)?
         assert bloody.core.ScreenLink.current(port) == .Some(data.clone())
     }

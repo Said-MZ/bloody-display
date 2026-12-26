@@ -84,21 +84,21 @@ pub fn take_inbox(receiver: Obj) -> Inbox needs { Cocoa, std.Unsafe } {
 }
 
 pub fn set_owns_volume(receiver: Obj, owns: bool) needs { Cocoa, std.Unsafe } {
-    change(Cocoa.extra_bytes(receiver)) { mut i => i.owns_volume = owns }
+    change(Cocoa.extra_bytes(receiver)) { mut inbox => inbox.owns_volume = owns }
 }
 
 /// Ignores a click that came while another command ran, because its tag belongs to the old menu.
-pub fn drop_click(receiver: Obj) needs { Cocoa, std.Unsafe } { change(Cocoa.extra_bytes(receiver)) { mut i => i.tag = 0 } }
+pub fn drop_click(receiver: Obj) needs { Cocoa, std.Unsafe } { change(Cocoa.extra_bytes(receiver)) { mut inbox => inbox.tag = 0 } }
 
-priv fn change(at: std.ffi.MutPtr<Inbox>, f: |mut Inbox| -> ()) needs { std.Unsafe } {
+priv fn change(at: std.ffi.MutPtr<Inbox>, edit: |mut Inbox| -> ()) needs { std.Unsafe } {
     let inbox = at.read()
-    f(mut inbox)
+    edit(mut inbox)
     at.write(inbox)
 }
 
 /// For the callbacks: changes the inbox, then wakes the event loop.
-priv fn post(at: std.ffi.MutPtr<Inbox>, f: |mut Inbox| -> ()) needs { Cocoa, std.Unsafe } {
-    change(at, f)
+priv fn post(at: std.ffi.MutPtr<Inbox>, edit: |mut Inbox| -> ()) needs { Cocoa, std.Unsafe } {
+    change(at, edit)
     wake()
 }
 
@@ -107,28 +107,28 @@ pub fn on_menu(this: Obj, _cmd: Selector, sender: Option<Obj>) {
     provide { Cocoa, std.Unsafe } {
         let .Some(item) = sender else { return }
         let tag         = Cocoa.tag(item)
-        post(Cocoa.extra_bytes(this)) { mut i => i.tag = tag }
+        post(Cocoa.extra_bytes(this)) { mut inbox => inbox.tag = tag }
     }
 }
 
 @c_fn("bloody_on_screens")
 pub fn on_screens(this: Obj, _cmd: Selector, _notification: Option<Obj>) {
     provide { Cocoa, std.Unsafe } {
-        post(Cocoa.extra_bytes(this)) { mut i => i.screens_changed = true }
+        post(Cocoa.extra_bytes(this)) { mut inbox => inbox.screens_changed = true }
     }
 }
 
 @c_fn("bloody_on_wake")
 pub fn on_wake(this: Obj, _cmd: Selector, _notification: Option<Obj>) {
     provide { Cocoa, std.Unsafe } {
-        post(Cocoa.extra_bytes(this)) { mut i => i.woke = true }
+        post(Cocoa.extra_bytes(this)) { mut inbox => inbox.woke = true }
     }
 }
 
 @c_fn("bloody_on_output_main")
 pub fn on_output_main(this: Obj, _cmd: Selector, _argument: Option<Obj>) {
     provide { Cocoa, std.Unsafe } {
-        post(Cocoa.extra_bytes(this)) { mut i => i.output_changed = true }
+        post(Cocoa.extra_bytes(this)) { mut inbox => inbox.output_changed = true }
     }
 }
 
