@@ -75,6 +75,27 @@ pub fn on_volume(this: Obj, _cmd: Selector, sender: Option<Obj>) {
     }
 }
 
+/// Call it after each drawing of the menu, because the old slider is gone then.
+pub fn set_volume_slider(receiver: Obj, slider: Option<Obj>) needs { Cocoa, std.Unsafe } {
+    let inbox = Cocoa.extra_bytes(receiver)
+    inbox.write(Inbox { volume_slider: slider ?? Obj { raw: 0 }, ..inbox.read() })
+}
+
+/// `menuWillOpen:` of `NSMenuDelegate`. The user can change the volume with the buttons of the monitor,
+/// and a slider at an old value would then make a loud jump.
+@c_fn("bloody_on_open")
+pub fn on_open(this: Obj, _cmd: Selector, _menu: Option<Obj>) {
+    provide { Cocoa, Kernel, std.Unsafe } {
+        let slider = Cocoa.extra_bytes(this).read().volume_slider
+        if slider.raw == 0 { return }
+        let .Some(r) = read_monitor_volume(Cocoa.tag(slider).to_u64()) else { return }
+        if r.now == slider_value(slider) { return }
+        Cocoa.set_double_value(slider, r.now.to_f64())
+        remember(slider, r.now)
+        report_slide(this)
+    }
+}
+
 fn report_slide(receiver: Obj) needs { Cocoa, std.Unsafe } {
     let inbox = Cocoa.extra_bytes(receiver)
     inbox.write(Inbox { slid: 1, ..inbox.read() })

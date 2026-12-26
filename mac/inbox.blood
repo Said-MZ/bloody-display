@@ -24,6 +24,8 @@ namespace bloody.mac
     pub slid: u32
     /// The app writes this one: not zero when it controls the volume. The callback keeps volume keys only then.
     pub owns_volume: u32
+    /// The app writes this one too. It is null when the menu has no volume slider.
+    pub volume_slider: Obj
 }
 
 pub extern service Callbacks {
@@ -32,11 +34,13 @@ pub extern service Callbacks {
     @c_symbol("bloody_on_wake") fn on_wake() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
     @c_symbol("bloody_on_brightness") fn on_brightness() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
     @c_symbol("bloody_on_volume") fn on_volume() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
+    @c_symbol("bloody_on_open") fn on_open() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
     @c_symbol("bloody_on_output_main") fn on_output_main() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
     @c_symbol("bloody_on_output") fn on_output() -> std.ffi.CFn<fn(u32, u32, Option<std.ffi.Ptr<u8>>, Obj) -> i32>;
     @c_symbol("bloody_on_key") fn on_key() -> std.ffi.CFn<fn(Option<std.ffi.Ptr<u8>>, u32, Obj, std.ffi.MutPtr<Inbox>) -> Option<Obj>>;
 }
 
+const MAX_WAITING_STEPS: i32 = 2
 const KEY_DOWN: u32 = 10
 const KEY_UP: u32 = 11
 /// `NX_SYSDEFINED` in `IOLLEvent.h`. Media keys arrive with this type.
@@ -59,6 +63,7 @@ pub fn make_receiver() -> Obj needs { Cocoa, Callbacks } {
     let _ = Cocoa.add_method(class, output_action(), Callbacks.on_output_main(), c"v@:@")
     let _ = Cocoa.add_method(class, brightness_action(), Callbacks.on_brightness(), c"v@:@")
     let _ = Cocoa.add_method(class, volume_action(), Callbacks.on_volume(), c"v@:@")
+    let _ = Cocoa.add_method(class, Cocoa.selector(c"menuWillOpen:"), Callbacks.on_open(), c"v@:@")
     Cocoa.register_class(class)
     Cocoa.make_instance(class, std.mem.size_of<Inbox>())
 }
@@ -83,7 +88,7 @@ pub fn take_inbox(receiver: Obj) -> Inbox needs { Cocoa, std.Unsafe } {
     let seen = inbox.read()
     inbox.write(Inbox {
         tag: 0, steps: 0, step_display: 0, screens_changed: 0, woke: 0, tap_stopped: 0
-        volume_steps: 0, mutes: 0, output_changed: 0, slid: 0, owns_volume: seen.owns_volume
+        volume_steps: 0, mutes: 0, output_changed: 0, slid: 0, owns_volume: seen.owns_volume, volume_slider: seen.volume_slider
     })
     seen
 }
@@ -161,7 +166,9 @@ pub fn on_key(_proxy: Option<std.ffi.Ptr<u8>>, kind: u32, event: Obj, inbox: std
             }
             .VolumeUp | .VolumeDown => {
                 if old.owns_volume == 0 { return .Some(event) }
-                new.volume_steps += if press.key == .VolumeUp { 1 } else { -1 }
+                // The loop stops while a menu is open. Many waiting steps would become one loud jump.
+                let steps = old.volume_steps + if press.key == .VolumeUp { 1 } else { -1 }
+                if steps.abs() <= MAX_WAITING_STEPS { new.volume_steps = steps }
             }
             .Mute => {
                 if old.owns_volume == 0 { return .Some(event) }

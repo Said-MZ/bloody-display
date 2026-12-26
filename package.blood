@@ -12,7 +12,7 @@ Package {
             "NS*", "SMAppService"
             "AudioObject*", "performSelectorOnMainThread:withObject:waitUntilDone:", "usleep"
             "alloc", "initWithFrame:", "setFrame:", "setAutoresizingMask:", "addSubview:", "setView:", "imageViewWithImage:"
-            "sliderWithValue:minValue:maxValue:target:action:", "doubleValue", "cell", "representedObject", "setRepresentedObject:"
+            "sliderWithValue:minValue:maxValue:target:action:", "doubleValue", "setDoubleValue:", "setDelegate:", "cell", "representedObject", "setRepresentedObject:"
             "setAccessibilityLabel:", "numberWithUnsignedInt:"
             "sharedApplication", "setActivationPolicy:", "finishLaunching", "activateIgnoringOtherApps:"
             "nextEventMatchingMask:untilDate:inMode:dequeue:", "sendEvent:", "postEvent:atStart:"

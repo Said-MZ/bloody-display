@@ -5,9 +5,10 @@ namespace bloody.app
 const SQUARE: f64 = -2.0
 
 /// Returns the menu to fill. It lives until the app ends.
-pub fn make_menu_bar() -> bloody.mac.Obj needs { bloody.mac.Cocoa } {
+pub fn make_menu_bar(receiver: bloody.mac.Obj) -> bloody.mac.Obj needs { bloody.mac.Cocoa } {
     let menu = bloody.mac.Cocoa.make(bloody.mac.Cocoa.menu_class())
     bloody.mac.Cocoa.set_auto_enable(menu, false)
+    bloody.mac.Cocoa.set_delegate(menu, receiver)
     let item = bloody.mac.Cocoa.status_item(bloody.mac.Cocoa.status_bar(bloody.mac.Cocoa.status_bar_class()), SQUARE)
     // The status bar does not keep its items, so the app must.
     let _ = bloody.mac.Cocoa.retain(item)

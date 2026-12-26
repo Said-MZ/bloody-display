@@ -108,6 +108,9 @@ test "the sliders change the monitor from their callbacks" {
         on_volume(receiver, volume_action(), .Some(volume))
         let heard = bloody.core.Speaker.read_volume(port)
         bloody.core.Speaker.write_volume(port, before.now)?
+        set_volume_slider(receiver, .Some(volume))
+        on_open(receiver, volume_action(), .None)
+        assert slider_value(volume) == before.now
 
         let light = make_slider(item, "Brightness", "sun.max.fill", d.id.to_i64(), 8, 2, 16, receiver, brightness_action())
         remember(light, 16)

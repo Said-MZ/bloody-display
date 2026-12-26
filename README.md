@@ -25,9 +25,9 @@ The app is not notarized. Move `build/Bloody Display.app` to `/Applications` bef
 
 For the brightness and volume keys, select **Allow the brightness and volume keys…** and allow the app in Accessibility. Each new build has a new signature, so macOS can ask again. Quit BetterDisplay first, because it can take the keys.
 
-## Keep the shape of a screen
-
 If the menu says **the monitor does not answer**, the hub or adapter probably blocks the commands (DDC/CI), or they are off in the menu of the monitor. Connect the monitor directly to the Mac.
+
+## Keep the shape of a screen
 
 When the picture is correct, select **Screen shape > Always keep the current shape**. The app applies this shape again each time the monitor reports something else. It never writes to the monitor.
 

@@ -16,13 +16,13 @@ app/   menu and event loop  --->  core/  all rules, and the services that they n
 
 ## State
 
-`Controller` holds all state, and `run` in `app/main.blood` owns the only one. There are no global variables.
+`Controller` holds the state of the displays, and `Volume` holds the state of the sound. `run` in `app/main.blood` owns the only one of each. There are no global variables.
 
 macOS callbacks cannot reach that state. A callback in `mac/inbox.blood` only writes to the `Inbox`, then wakes the event loop. The loop reads the inbox and calls the controller. Everything runs on the main thread. Two kinds of callbacks are different. The slider callbacks in `mac/slider.blood` change the picture or the sound themselves, because the loop stops while a menu is open. The loop reads the sliders when the menu closes. Also, macOS calls `on_output` in `mac/speaker.blood` on another thread, so it only sends a message to the main thread.
 
 ## The event loop
 
-1. Refresh, if a screen change settled. Screen messages come in groups, so the loop waits 500 ms.
+1. Refresh, if a screen change settled. A new audio output refreshes only the volume. Screen messages come in groups, so the loop waits 500 ms.
 2. Run `Controller.tick`, and look for the Accessibility permission while it is missing.
 3. Draw the menu again if something changed.
 4. Wait for one event, or for the next planned work.
@@ -30,7 +30,7 @@ macOS callbacks cannot reach that state. A callback in `mac/inbox.blood` only wr
 
 `Controller.refresh` runs at start, on wake and on each screen change. It must be safe to run many times.
 
-macOS runs its own loop while a menu is open, so ours stops. A menu slider would thus have no effect until the menu closes.
+macOS runs its own loop while a menu is open, so ours stops. So the callbacks of the sliders change the monitor themselves. `menuWillOpen:` reads the volume again before the user can move the slider. Volume keys still arrive while a menu is open, but at most two steps wait for the loop, because many steps would be one loud jump.
 
 ## Risky changes
 

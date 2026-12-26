@@ -38,29 +38,33 @@ pub layer MonitorSpeaker: bloody.core.Speaker needs { Audio, Kernel, Cocoa } {
         with_pool() { .Some(text_of(name)) }
     }
 
-    fn read_volume(port: u64) -> Option<bloody.core.Reading> {
-        let .Some(link) = open(port) else { return .None }
-        defer Kernel.release(link)
-        for _ in 0..3 {
-            if send(link, volume_question()) != 0 { continue }
-            Kernel.sleep_us(READ_WAIT_US)
-            let answer: Vec<u8> = Vec.filled<u8>(12, 0)
-            if Kernel.read_monitor(link, MONITOR, HOST, mut answer, 12) != 0 { continue }
-            if volume_answer(answer) is .Some(r) { return .Some(r) }
-        }
-        .None
-    }
+    fn read_volume(port: u64) -> Option<bloody.core.Reading> { read_monitor_volume(port) }
 
     fn write_volume(port: u64, value: u32) fails { bloody.core.Refused } {
         write_monitor_volume(port, value)?
     }
 }
 
+fn read_monitor_volume(port: u64) -> Option<bloody.core.Reading> needs { Kernel, Cocoa } {
+    let .Some(link) = open(port) else { return .None }
+    defer Kernel.release(link)
+    for _ in 0..3 {
+        if send(link, volume_question()) != 0 { continue }
+        Kernel.sleep_us(READ_WAIT_US)
+        let answer: Vec<u8> = Vec.filled<u8>(12, 0)
+        if Kernel.read_monitor(link, MONITOR, HOST, mut answer, 12) != 0 { continue }
+        if volume_answer(answer) is .Some(r) { return .Some(r) }
+    }
+    .None
+}
+
 fn write_monitor_volume(port: u64, value: u32) needs { Kernel, Cocoa } fails { bloody.core.Refused } {
     let .Some(link) = open(port) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
     defer Kernel.release(link)
-    // Monitors can miss one command.
-    for _ in 0..2 { accept(send(link, volume_command(value)))? }
+    // Monitors can miss one command, so one of two is enough.
+    let first = send(link, volume_command(value))
+    let second = send(link, volume_command(value))
+    if first != 0 { accept(second)? }
 }
 
 fn send(link: Obj, packet: Vec<u8>) -> i32 needs { Kernel } {

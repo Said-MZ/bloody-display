@@ -28,7 +28,7 @@ fn run() needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.U
     let menu = bloody.mac.with_pool() {
         bloody.mac.watch_screens(receiver)
         bloody.mac.watch_output(receiver)
-        make_menu_bar()
+        make_menu_bar(receiver)
     }
 
     let controller = bloody.core.Controller.start()
@@ -36,11 +36,17 @@ fn run() needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.U
     let tap = bloody.mac.start_key_tap(receiver)
     let drawn = Drawn { commands: [], sliders: [] }
     let refresh_at: Option<u64> = .Some(0)
+    let output_at: Option<u64> = .None
     let changed = true
     loop {
         if refresh_at is .Some(at) && now_ms() >= at {
             refresh_at = .None
             controller.refresh(now_ms())
+            output_at = .Some(0)
+        }
+        // Separate, because a new output must not touch the picture.
+        if output_at is .Some(at) && now_ms() >= at {
+            output_at = .None
             volume.refresh(now_ms())
             changed = true
         }
@@ -51,15 +57,21 @@ fn run() needs { Mac, bloody.core.SettingsFile, std.sys.Clock, std.sys.Fs, std.U
             tap = bloody.mac.start_key_tap(receiver)
             changed = changed || tap is .Some(_)
         }
-        if changed { drawn = draw(menu, menu_lines(controller, volume, tap is .Some(_), bloody.mac.opens_at_login()), receiver) }
+        if changed {
+            drawn = draw(menu, menu_lines(controller, volume, tap is .Some(_), bloody.mac.opens_at_login()), receiver)
+            let volume_slider: Option<bloody.mac.Obj> = .None
+            for s in drawn.sliders { if s.target is .Volume(_) { volume_slider = .Some(s.control) } }
+            bloody.mac.set_volume_slider(receiver, volume_slider)
+        }
         changed = false
 
-        let wait = wait_ms(now_ms(), [refresh_at, controller.next_check_ms(), volume.next_check_ms()], if tap is .Some(_) { LONG_WAIT_MS } else { PERMISSION_MS })
+        let wait = wait_ms(now_ms(), [refresh_at, output_at, controller.next_check_ms(), volume.next_check_ms()], if tap is .Some(_) { LONG_WAIT_MS } else { PERMISSION_MS })
         bloody.mac.with_pool() { handle_one_event(app, wait) }
 
         let inbox = bloody.mac.take_inbox(receiver)
         if inbox.woke != 0 { controller.wake(now_ms()) }
-        if inbox.screens_changed != 0 || inbox.woke != 0 || inbox.output_changed != 0 { refresh_at = .Some(now_ms() + SETTLE_MS) }
+        if inbox.screens_changed != 0 || inbox.woke != 0 { refresh_at = .Some(now_ms() + SETTLE_MS) }
+        if inbox.output_changed != 0 { output_at = .Some(now_ms() + SETTLE_MS) }
         if inbox.tap_stopped != 0 && tap is .Some(t) { bloody.mac.Quartz.enable_tap(t, true) }
         // Before the keys: a key press while the menu was open must not undo the slider.
         if inbox.slid != 0 {

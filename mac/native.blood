@@ -153,6 +153,8 @@ pub extern service Cocoa {
     @objc("setAutoenablesItems:") fn set_auto_enable(menu: Obj, on: bool);
     @objc("removeAllItems") fn clear(menu: Obj);
     @objc("addItem:") fn add_item(menu: Obj, item: Obj);
+    /// The menu does not keep its delegate.
+    @objc("setDelegate:") fn set_delegate(menu: Obj, delegate: Obj);
     @objc("setMenu:") fn set_menu(item: Obj, menu: Obj);
     @objc("setSubmenu:") fn set_submenu(item: Obj, menu: Obj);
     @objc("setTitle:") fn set_title(item: Obj, title: Obj);
@@ -176,6 +178,7 @@ pub extern service Cocoa {
     @objc_class("NSSlider") fn slider_class() -> Class;
     @objc("sliderWithValue:minValue:maxValue:target:action:") fn slider(c: Class, value: f64, min: f64, max: f64, target: Obj, action: Selector) -> Obj;
     @objc("doubleValue") fn double_value(control: Obj) -> f64;
+    @objc("setDoubleValue:") fn set_double_value(control: Obj, value: f64);
     @objc("cell") fn cell(control: Obj) -> Obj;
     @objc("representedObject") fn represented(cell: Obj) -> Obj;
     @objc("setRepresentedObject:") fn set_represented(cell: Obj, object: Obj);
