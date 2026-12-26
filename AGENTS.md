@@ -53,6 +53,12 @@ Blood is new, so your memory of it is probably wrong. Do not write it from memor
 2. Add a test for each new rule in `src/core/`.
 3. Open a PR with a **Tested** section that contains a real check, not only unit tests.
 4. A reviewer with a fresh context reviews the diff before the owner does.
+5. Read the comments of the review bots. They do not know Blood well, so check each claim before you change code. Fix it, or answer with the reason.
+
+Both bots are free with limits, so use them with care:
+
+- **CodeRabbit** reviews each PR once. Push all fixes together, then comment `@coderabbitai review` one time if the change is large. With fewer than 10 stars, the first review can also need this comment.
+- **Sourcery** reads 10,000 changed lines each month, and 2,500 in one PR. It reviews only PRs with the label `second-review`. Use the label for risky changes, such as `src/mac/` and native functions.
 
 ## Traps
 

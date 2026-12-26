@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# The free open source plan has few reviews each hour, so each pull request gets one.
+# Comment `@coderabbitai review` for another one.
+reviews:
+  poem: false
+  in_progress_fortune: false
+  sequence_diagrams: false
+  auto_review:
+    drafts: false
+    auto_incremental_review: false
+    ignore_title_keywords: ["format all"]
+  path_filters: ["!docs/images/**", "!support/*.icns", "!support/*.pdf", "!**/package.lock"]
+  path_instructions:
+    - path: "**/*.blood"
+      instructions: >-
+        This is Blood (https://blood-lang.org), not Rust or Swift. Do not guess its syntax or its library.
+        `let` is mutable, statements have no semicolon, and `defer` and `linear` types release objects.
+        CI already runs the type check, the linter and the tests. Report only bugs, wrong use of macOS
+        functions, missing tests and unclear design.
