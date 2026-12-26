@@ -39,8 +39,12 @@ test "a save on a full disk keeps the old settings" {
 }
 
 /// Blood stops the save before and after each write to the disk, then simulates a power loss.
-layer SaveTarget: std.sim.CutSweepTarget needs { bloody.core.SettingsFile } {
-    fn setup() fails { std.sys.IoError } { save_or_fail(SAVED)? }
+layer SaveTarget: std.sim.CutSweepTarget needs { bloody.core.SettingsFile, std.sim.Disk } {
+    fn setup() fails { std.sys.IoError } {
+        // `Ordered` promises only the order of the writes. The sweep resets this before each run.
+        std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: 0, ordered_volatile: true })
+        save_or_fail(SAVED)?
+    }
     fn run() fails { std.sys.IoError } { save_or_fail(CHANGED)? }
     fn verify() -> bool fails { std.sys.IoError } {
         let loaded = bloody.core.SettingsFile.load()

@@ -19,4 +19,5 @@ The implementer decided the rest. The least certain is first.
 | The app does not control built-in brightness | macOS already does it | Sync between displays arrives |
 | No on-screen bar for the keys | The picture, the sound and most monitors show the change | A monitor shows nothing |
 | Questions use `CFUserNotificationDisplayAlert` | It has a time limit, and macOS draws it | We need a countdown |
+| A power loss can undo the newest change of the settings, but never damages the file | A full flush of the drive is slower, and each key press saves | The app saves something that the user cannot set again |
 | Private functions link at build time | It is the way that Blood declares native functions. The app does not start if macOS removes one | macOS removes one |
