@@ -3,17 +3,21 @@ namespace bloody.app
 
 @derive(Copy)
 pub enum Command {
-    SetBrightness { id: u32, level: u32 },
     SetMode { id: u32, mode: bloody.core.Mode },
     SaveShape { id: u32 },
     ImportShape { id: u32 },
     ForgetShape { id: u32 },
-    SetVolume { percent: u32 },
     ToggleMute,
     AllowKeys,
     OpenAtLogin { on: bool },
     Quit,
 }
+
+@derive(Copy, Eq)
+pub enum Target { Brightness { id: u32 }, Volume { port: u64 } }
+
+@derive(Copy, Eq)
+pub struct Slider { pub target: Target, pub now: u32, pub min: u32, pub max: u32 }
 
 /// A line without a command is a title, or the parent of the lines in `children`.
 pub struct Line {
@@ -21,6 +25,7 @@ pub struct Line {
     pub checked: bool = false
     pub command: Option<Command> = .None
     pub children: Vec<Line> = []
+    pub slider: Option<Slider> = .None
 }
 
 /// An empty title draws a separator.
@@ -37,7 +42,13 @@ pub fn menu_lines(c: bloody.core.Controller, v: bloody.core.Volume, has_keys: bo
         out.push(separator())
     }
     if v.port is .Some(_) {
-        out.push(volume_line(v))
+        match v.reading {
+            .Some(r) => {
+                out.push(Line { title: "Volume", slider: .Some(Slider { target: .Volume(v.port ?? 0), now: r.now, min: 0, max: r.max }) })
+                out.push(Line { title: "Mute", checked: v.muted_from is .Some(_), command: .Some(.ToggleMute) })
+            }
+            .None => out.push(Line { title: "Volume: the monitor does not answer" })
+        }
         out.push(separator())
     }
     if !has_keys { out.push(Line { title: "Allow the brightness and volume keys…", command: .Some(.AllowKeys) }) }
@@ -46,31 +57,9 @@ pub fn menu_lines(c: bloody.core.Controller, v: bloody.core.Volume, has_keys: bo
     out
 }
 
-fn percent(level: u32) -> str { "${(level * 100 + bloody.core.FULL / 2) / bloody.core.FULL}%" }
-
 fn brightness_line(c: bloody.core.Controller, d: bloody.core.Display) -> Line {
     let now = c.settings(d.monitor).brightness
-    let children: Vec<Line> = []
-    let level = bloody.core.FULL
-    while level >= bloody.core.DIMMEST {
-        children.push(Line { title: percent(level), checked: level == now, command: .Some(.SetBrightness { id: d.id, level }) })
-        level -= 2
-    }
-    Line { title: "Brightness: ${percent(now)}", children }
-}
-
-/// Only for a monitor that plays the sound.
-fn volume_line(v: bloody.core.Volume) -> Line {
-    if v.reading is .None { return Line { title: "Volume: the monitor does not answer" } }
-    let muted = v.muted_from is .Some(_)
-    let now = v.percent()
-    let children: Vec<Line> = [Line { title: "Mute", checked: muted, command: .Some(.ToggleMute) }, separator()]
-    for i in 0..11 {
-        let level = 100 - i.to_u32() * 10
-        children.push(Line { title: "$level%", checked: !muted && level == now, command: .Some(.SetVolume(level)) })
-    }
-    let text = if muted { "mute" } else { "$now%" }
-    Line { title: "Volume: $text", children }
+    Line { title: "Brightness", slider: .Some(Slider { target: .Brightness(d.id), now, min: bloody.core.DIMMEST, max: bloody.core.FULL }) }
 }
 
 fn size_lines(d: bloody.core.Display) -> Vec<Line> {

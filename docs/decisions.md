@@ -6,7 +6,8 @@ The implementer decided the rest. The least certain is first.
 
 | Decision | Reason | Change it when |
 |---|---|---|
-| Brightness is a list of levels, not a slider | Our event loop stops while a menu is open | The app gets its own window |
+| The callback of a slider changes the monitor itself, and the app saves the value when the menu closes | The event loop stops while a menu is open | The app gets its own window |
+| The brightness slider has 15 positions | It uses the same steps as the keys and the saved settings | Users want finer steps |
 | An override of the screen data stays when the app quits, and after **Forget** | A sudden change can break the picture | Users expect a full undo |
 | The app finds the monitor that plays the sound by its name. Two monitors with one name get no volume control | macOS gives the output the name of the monitor, and a wrong match changes the wrong monitor | We find a documented link between an output and a display |
 | Mute is volume zero, and quitting while mute leaves the monitor silent | Not all monitors have a mute command | Users expect the mute sign of the monitor |

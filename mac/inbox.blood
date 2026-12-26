@@ -1,6 +1,6 @@
 /// How macOS callbacks reach the app.
 ///
-/// A callback only writes to the inbox, then wakes the event loop. The loop in `bloody.app` owns all state.
+/// A callback only writes to the inbox, then wakes the event loop. `slider.blood` has the one exception. The loop in `bloody.app` owns all state.
 /// macOS runs every callback here on the main thread, so the inbox needs no lock.
 namespace bloody.mac
 
@@ -20,6 +20,8 @@ namespace bloody.mac
     pub volume_steps: i32
     pub mutes: u32
     pub output_changed: u32
+    /// The user moved a slider in the menu.
+    pub slid: u32
     /// The app writes this one: not zero when it controls the volume. The callback keeps volume keys only then.
     pub owns_volume: u32
 }
@@ -28,6 +30,8 @@ pub extern service Callbacks {
     @c_symbol("bloody_on_menu") fn on_menu() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
     @c_symbol("bloody_on_screens") fn on_screens() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
     @c_symbol("bloody_on_wake") fn on_wake() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
+    @c_symbol("bloody_on_brightness") fn on_brightness() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
+    @c_symbol("bloody_on_volume") fn on_volume() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
     @c_symbol("bloody_on_output_main") fn on_output_main() -> std.ffi.CFn<fn(Obj, Selector, Option<Obj>) -> ()>;
     @c_symbol("bloody_on_output") fn on_output() -> std.ffi.CFn<fn(u32, u32, Option<std.ffi.Ptr<u8>>, Obj) -> i32>;
     @c_symbol("bloody_on_key") fn on_key() -> std.ffi.CFn<fn(Option<std.ffi.Ptr<u8>>, u32, Obj, std.ffi.MutPtr<Inbox>) -> Option<Obj>>;
@@ -53,6 +57,8 @@ pub fn make_receiver() -> Obj needs { Cocoa, Callbacks } {
     let _ = Cocoa.add_method(class, screens_action(), Callbacks.on_screens(), c"v@:@")
     let _ = Cocoa.add_method(class, wake_action(), Callbacks.on_wake(), c"v@:@")
     let _ = Cocoa.add_method(class, output_action(), Callbacks.on_output_main(), c"v@:@")
+    let _ = Cocoa.add_method(class, brightness_action(), Callbacks.on_brightness(), c"v@:@")
+    let _ = Cocoa.add_method(class, volume_action(), Callbacks.on_volume(), c"v@:@")
     Cocoa.register_class(class)
     Cocoa.make_instance(class, std.mem.size_of<Inbox>())
 }
@@ -77,7 +83,7 @@ pub fn take_inbox(receiver: Obj) -> Inbox needs { Cocoa, std.Unsafe } {
     let seen = inbox.read()
     inbox.write(Inbox {
         tag: 0, steps: 0, step_display: 0, screens_changed: 0, woke: 0, tap_stopped: 0
-        volume_steps: 0, mutes: 0, output_changed: 0, owns_volume: seen.owns_volume
+        volume_steps: 0, mutes: 0, output_changed: 0, slid: 0, owns_volume: seen.owns_volume
     })
     seen
 }

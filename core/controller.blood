@@ -29,8 +29,9 @@ pub struct Controller {
     priv can_save: bool
     /// One message is enough: a held key saves many times.
     priv told_save_failed: bool
-    /// The original color tables of the dimmed displays.
+    /// The original color tables of the external displays. A slider can dim a display before `dim` runs.
     priv tables: Map<u32, Vec<f32>>
+    priv dimmed: bool
     /// The key is the port, because two monitors can be equal.
     priv attempts: Map<u64, u64>
     priv checks: Vec<Check>
@@ -40,7 +41,7 @@ pub fn Controller.start() -> Controller needs { SettingsFile, Dialog } {
     let loaded = SettingsFile.load()
     let can_save = loaded is .Some(_)
     if !can_save { Dialog.tell("The app cannot read its settings, so it does not save changes.") }
-    Controller { displays: [], saved: loaded ?? [], can_save, told_save_failed: false, tables: [], attempts: [], checks: [] }
+    Controller { displays: [], saved: loaded ?? [], can_save, told_save_failed: false, tables: [], dimmed: false, attempts: [], checks: [] }
 }
 
 /// Call it on wake, before the refresh. Displays need time to return, and an old failure says nothing now.
@@ -64,8 +65,8 @@ pub fn Controller.refresh(mut c: Controller, now_ms: u64) needs { Screens, Scree
 
 /// Gives macOS its own colors back. Call it before the app ends.
 pub fn Controller.stop(mut c: Controller) needs { ColorTables } {
-    if c.tables.len() > 0 { ColorTables.reset() }
-    c.tables = []
+    if c.dimmed { ColorTables.reset() }
+    c.dimmed = false
 }
 
 /// When `Controller.tick` has work to do, or `None`.
@@ -126,18 +127,19 @@ priv fn Controller.apply_dimming(mut c: Controller) needs { ColorTables } {
         let level = c.settings(d.monitor).brightness
         if !d.built_in && level != FULL { dimmed.push((d.id, clamp_level(level))) }
     }
-    if c.tables.len() > 0 || dimmed.len() > 0 { ColorTables.reset() }
+    if c.dimmed || dimmed.len() > 0 { ColorTables.reset() }
+    c.dimmed = false
     c.tables = []
+    for d in c.displays {
+        if !d.built_in { c.tables.insert(d.id, ColorTables.read(d.id)) }
+    }
     for d in dimmed { c.dim(d.0, d.1) }
 }
 
 priv fn Controller.dim(mut c: Controller, id: u32, level: u32) needs { ColorTables } {
-    if !c.tables.contains(id) {
-        let original = ColorTables.read(id)
-        if original.len() == 0 { return }
-        c.tables.insert(id, move original)
-    }
     let .Some(original) = c.tables.get_view(id) else { return }
+    if original.len() == 0 { return }
+    c.dimmed = true
     ColorTables.write(id, scaled(original, level))
 }
 

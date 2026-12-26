@@ -61,13 +61,9 @@ pub fn Volume.tick(mut v: Volume, now: u64) -> bool needs { Speaker } {
 
 pub fn Volume.next_check_ms(v: Volume) -> Option<u64> { if v.attempts > 0 { .Some(v.retry_at) } else { .None } }
 
-pub fn Volume.percent(v: Volume) -> u32 {
-    match v.reading { .Some(r) => (r.now * 100 + r.max / 2) / r.max, .None => 0 }
-}
-
-pub fn Volume.set_percent(mut v: Volume, percent: u32, now: u64) needs { Speaker, Dialog } {
+pub fn Volume.set(mut v: Volume, value: u32, now: u64) needs { Speaker, Dialog } {
     let .Some(r) = v.reading else { return }
-    v.write((percent * r.max + 50) / 100, now)
+    if value != r.now { v.write(if value > r.max { r.max } else { value }, now) }
 }
 
 /// Many key presses become one command, because each command takes time.

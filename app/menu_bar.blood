@@ -17,17 +17,23 @@ pub fn make_menu_bar() -> bloody.mac.Obj needs { bloody.mac.Cocoa } {
     menu
 }
 
-/// Replaces the menu. The tag of an item is the position of its command in the result, plus one.
-pub fn draw(menu: bloody.mac.Obj, lines: Vec<Line>, receiver: bloody.mac.Obj) -> Vec<Command> needs { bloody.mac.Cocoa, bloody.mac.Kernel } {
-    let commands: Vec<Command> = []
+@derive(Copy)
+pub struct DrawnSlider { pub control: bloody.mac.Obj, pub target: Target }
+
+/// What a drawn menu can do. The tag of an item is the position of its command, plus one.
+pub struct Drawn { pub commands: Vec<Command>, pub sliders: Vec<DrawnSlider> }
+
+/// Replaces the menu.
+pub fn draw(menu: bloody.mac.Obj, lines: Vec<Line>, receiver: bloody.mac.Obj) -> Drawn needs { bloody.mac.Cocoa, bloody.mac.Kernel } {
+    let drawn = Drawn { commands: [], sliders: [] }
     bloody.mac.with_pool() {
         bloody.mac.Cocoa.clear(menu)
-        add_lines(menu, lines, receiver, mut commands)
+        add_lines(menu, lines, receiver, mut drawn)
     }
-    commands
+    drawn
 }
 
-fn add_lines(menu: bloody.mac.Obj, lines: Vec<Line>, receiver: bloody.mac.Obj, mut commands: Vec<Command>) needs { bloody.mac.Cocoa, bloody.mac.Kernel } {
+fn add_lines(menu: bloody.mac.Obj, lines: Vec<Line>, receiver: bloody.mac.Obj, mut drawn: Drawn) needs { bloody.mac.Cocoa, bloody.mac.Kernel } {
     for line in lines {
         if line.title == "" {
             bloody.mac.Cocoa.add_item(menu, bloody.mac.Cocoa.separator(bloody.mac.Cocoa.item_class()))
@@ -36,21 +42,29 @@ fn add_lines(menu: bloody.mac.Obj, lines: Vec<Line>, receiver: bloody.mac.Obj, m
         let item = bloody.mac.Cocoa.make(bloody.mac.Cocoa.item_class())
         bloody.mac.Cocoa.set_title(item, bloody.mac.text(line.title))
         bloody.mac.Cocoa.set_state(item, if line.checked { 1 } else { 0 })
-        bloody.mac.Cocoa.set_enabled(item, line.command is .Some(_) || line.children.len() > 0)
+        bloody.mac.Cocoa.set_enabled(item, line.command is .Some(_) || line.children.len() > 0 || line.slider is .Some(_))
         if line.command is .Some(command) {
-            commands.push(command)
-            bloody.mac.Cocoa.set_tag(item, commands.len().to_i64())
+            drawn.commands.push(command)
+            bloody.mac.Cocoa.set_tag(item, drawn.commands.len().to_i64())
             bloody.mac.Cocoa.set_target(item, receiver)
             bloody.mac.Cocoa.set_action(item, bloody.mac.menu_action())
         }
+        if line.slider is .Some(s) { drawn.sliders.push(DrawnSlider { control: add_slider(item, line.title, s, receiver), target: s.target }) }
         if line.children.len() > 0 {
             let submenu = bloody.mac.Cocoa.make(bloody.mac.Cocoa.menu_class())
             bloody.mac.Cocoa.set_auto_enable(submenu, false)
-            add_lines(submenu, line.children, receiver, mut commands)
+            add_lines(submenu, line.children, receiver, mut drawn)
             bloody.mac.Cocoa.set_submenu(item, submenu)
             bloody.mac.Kernel.release(submenu)
         }
         bloody.mac.Cocoa.add_item(menu, item)
         bloody.mac.Kernel.release(item)
+    }
+}
+
+fn add_slider(item: bloody.mac.Obj, name: str, s: Slider, receiver: bloody.mac.Obj) -> bloody.mac.Obj needs { bloody.mac.Cocoa, bloody.mac.Kernel } {
+    match s.target {
+        .Brightness(id) => bloody.mac.make_slider(item, name, "sun.max.fill", id.to_i64(), s.now, s.min, s.max, receiver, bloody.mac.brightness_action())
+        .Volume(port) => bloody.mac.make_slider(item, name, "speaker.wave.2.fill", port.to_i64(), s.now, s.min, s.max, receiver, bloody.mac.volume_action())
     }
 }

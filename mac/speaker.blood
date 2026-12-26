@@ -52,11 +52,15 @@ pub layer MonitorSpeaker: bloody.core.Speaker needs { Audio, Kernel, Cocoa } {
     }
 
     fn write_volume(port: u64, value: u32) fails { bloody.core.Refused } {
-        let .Some(link) = open(port) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
-        defer Kernel.release(link)
-        // Monitors can miss one command.
-        for _ in 0..2 { accept(send(link, volume_command(value)))? }
+        write_monitor_volume(port, value)?
     }
+}
+
+fn write_monitor_volume(port: u64, value: u32) needs { Kernel, Cocoa } fails { bloody.core.Refused } {
+    let .Some(link) = open(port) else { fail bloody.core.Refused { code: LINK_NOT_FOUND } }
+    defer Kernel.release(link)
+    // Monitors can miss one command.
+    for _ in 0..2 { accept(send(link, volume_command(value)))? }
 }
 
 fn send(link: Obj, packet: Vec<u8>) -> i32 needs { Kernel } {

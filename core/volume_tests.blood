@@ -67,7 +67,7 @@ fn ready() -> Volume needs { Speaker, Screens, ScreenLink } {
 test "the volume starts at the value of the monitor and stops at both ends" {
     provide { Fake } {
         let v = ready()
-        assert v.percent() == 40 && Desk.writes() == 0
+        assert v.reading == .Some(Reading { now: 40, max: 100 }) && Desk.writes() == 0
         v.step(1, 0)
         assert Desk.volume() == 44
         v.step(20, 0)
@@ -107,7 +107,7 @@ test "the app asks a silent monitor again and then stops" {
         assert v.reading is .None && Desk.writes() == 0 && v.next_check_ms() == .Some(2_000)
         Desk.change_room({ mut r => r.answers = true })
         assert !v.tick(1_999) && v.tick(2_000)
-        assert v.percent() == 40 && v.next_check_ms() is .None
+        assert v.reading == .Some(Reading { now: 40, max: 100 }) && v.next_check_ms() is .None
         Desk.change_room({ mut r => r.answers = false })
         v.refresh(0)
         for i in 1..5 { assert !v.tick(i * 2_000) }
@@ -137,5 +137,18 @@ test "a refused volume command gives one message" {
         v.step(1, 0)
         v.step(1, 0)
         assert Desk.told() == 1 && v.reading is .None
+    }
+}
+
+test "a slider sets the exact volume and does not end mute when it did not move" {
+    provide { Fake } {
+        let v = ready()
+        v.set(63, 0)
+        assert Desk.volume() == 63
+        v.toggle_mute(0)
+        v.set(0, 0)
+        assert v.muted_from == .Some(63)
+        v.set(500, 0)
+        assert Desk.volume() == 100 && v.muted_from is .None
     }
 }

@@ -37,14 +37,15 @@ test "the menu shows the state of an external display" {
         v.refresh(0)
         let lines = menu_lines(c, v, false, true)
         assert [l.title.clone() for l in lines] == [
-            "LG", "Brightness: 50%", "Resolution", "Refresh rate", "Screen shape", "", "Volume: 40%", ""
+            "LG", "Brightness", "Resolution", "Refresh rate", "Screen shape", "", "Volume", "Mute", ""
             "Allow the brightness and volume keys…", "Open at login", "Quit Bloody Display"
         ]
-        assert lines[1].children.len() == 8 && lines[1].children[4].checked
+        assert lines[1].slider == .Some(Slider { target: .Brightness(2), now: 8, min: 2, max: 16 })
+        assert lines[6].slider == .Some(Slider { target: .Volume(0), now: 40, min: 0, max: 100 })
         assert [l.title.clone() for l in lines[3].children] == ["100 Hz", "60 Hz"]
         assert lines[3].children[0].checked && !lines[3].children[1].checked
         assert lines[4].children.len() == 2
-        assert lines[9].checked && lines[6].children[8].checked
+        assert lines[10].checked && !lines[7].checked
         assert menu_lines(c, v, true, true).len() == lines.len() - 1
     }
 }

@@ -98,7 +98,10 @@ layer Mac(): Lab, Screens, ScreenLink, ColorTables, SettingsFile, Dialog {
         })
     }
 
-    fn read(id: u32) -> Vec<f32> { [1.0, 1.0, 1.0] }
+    fn read(id: u32) -> Vec<f32> {
+        let level = std.sync.Shared.with_mutex(state, { (mut w: World) -> f32 => w.level })
+        [level, level, level]
+    }
     fn write(id: u32, table: Vec<f32>) {
         let level = table[0]
         std.sync.Shared.with_mutex(state, { mut w: World => w.level = level })
@@ -382,5 +385,14 @@ test "full brightness never touches the color tables" {
         let c = started()
         c.stop()
         assert Lab.world().resets == 0
+    }
+}
+
+test "a slider that already dimmed the picture does not dim it twice" {
+    provide { Mac } {
+        let c = started()
+        Lab.change({ mut w => w.level = 0.5 })
+        c.set_brightness(2, 8)
+        assert Lab.world().level == 0.5
     }
 }
