@@ -21,7 +21,8 @@ pub layer JsonSettings(move folder: str): bloody.core.SettingsFile needs { std.s
     fn save(all: Vec<bloody.core.Saved>) -> bool {
         try {
             std.sys.Fs.make_dir_all(folder)?
-            std.sys.Fs.write_atomic(std.path.join(folder, FILE), std.json.encode(all))?
+            // `write_atomic` can lose both the old and the new file in a power loss.
+            std.sys.Fs.write_durable(std.path.join(folder, FILE), std.json.encode(all), .Ordered)?
             true
         } catch { std.sys.IoError { .. } => false }
     }

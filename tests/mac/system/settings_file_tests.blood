@@ -26,3 +26,36 @@ test "a settings file that the app cannot read is not an empty one" {
         assert bloody.core.SettingsFile.load() is .None
     }
 }
+
+const CHANGED: bloody.core.Saved = bloody.core.Saved { monitor: "1-2-3", brightness: 4, screen_data: "", automatic: false }
+
+test "a save on a full disk keeps the old settings" {
+    provide { std.sim.SimDisk, std.sys.SimFs, std.sys.Stdio.Null, JsonSettings("/d") } {
+        assert bloody.core.SettingsFile.save([SAVED])
+        std.sim.Disk.faults(std.sim.SimFsFaults { eio_at: 0, space: 1 })
+        assert !bloody.core.SettingsFile.save([CHANGED])
+        assert bloody.core.SettingsFile.load() == .Some([SAVED])
+    }
+}
+
+/// Blood stops the save before and after each write to the disk, then simulates a power loss.
+layer SaveTarget: std.sim.CutSweepTarget needs { bloody.core.SettingsFile } {
+    fn setup() fails { std.sys.IoError } { save_or_fail(SAVED)? }
+    fn run() fails { std.sys.IoError } { save_or_fail(CHANGED)? }
+    fn verify() -> bool fails { std.sys.IoError } {
+        let loaded = bloody.core.SettingsFile.load()
+        loaded == .Some([SAVED]) || loaded == .Some([CHANGED])
+    }
+}
+
+fn save_or_fail(saved: bloody.core.Saved) needs { bloody.core.SettingsFile } fails { std.sys.IoError } {
+    if !bloody.core.SettingsFile.save([saved.clone()]) { fail std.sys.IoError { path: FILE, kind: .Other { code: 1 } } }
+}
+
+test "a power loss during a save leaves the old or the new settings" {
+    provide { std.sim.SimDisk, std.sys.SimFs, std.sys.Stdio.Null, JsonSettings("/d"), SaveTarget } {
+        let sweep = std.sim.sim_fs_cut_sweep()?
+        assert sweep.baseline() && sweep.edges() > 0
+        assert sweep.passed()
+    }
+}
