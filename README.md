@@ -1,4 +1,4 @@
-<img src="docs/images/icon.png" width="128" alt="">
+![Bloody Display](docs/images/banner.jpg)
 
 # Bloody Display
 
