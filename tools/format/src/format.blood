@@ -171,8 +171,11 @@ priv fn has_open_bracket(line: Line) -> bool {
 
 priv fn ends_header(line: Line) -> bool {
     if line.words.is_empty() || !is_one_of(line.words[0].text, HEADERS) { return false }
-    let last = line.words[code_len(line) - 1]
-    last.text == "{" && last.depth == 0
+    let count   = code_len(line)
+    let last    = line.words[count - 1]
+    // The brace directly after `needs` or `fails` opens a list, not the body.
+    let is_list = count == 2 && (line.words[0].text == "needs" || line.words[0].text == "fails")
+    last.text == "{" && last.depth == 0 && !is_list
 }
 
 priv fn follow(mut open: Vec<u64>, word: Word, indent: u64) {

@@ -18,7 +18,7 @@ priv fn long_functions(lines: Vec<format.Line>) -> Vec<Problem> {
         let count = code_lines(lines, body_of(lines, start))
         if count > MAX_LINES {
             let message = "the function has $count lines, and the limit is $MAX_LINES"
-            problems.push(Problem { line: start + 1, message })
+            problems.push(Problem { line: number_of(lines, start), message })
         }
     }
     problems
@@ -30,15 +30,15 @@ priv fn deep_blocks(lines: Vec<format.Line>) -> Vec<Problem> {
     let open:     Vec<u64>     = []
     for index in 0..lines.len() {
         let line = lines[index]
-        if line.words.is_empty() { continue }
+        // The brace of a long header belongs to the block that starts above it.
+        if line.words.is_empty() || continues_header(line) { continue }
         while !open.is_empty() && open[open.len() - 1] >= line.indent { let _ = open.pop() ?? 0 }
-        if !opens_block(line) || !line.words.any({ word => is_one_of(word.text, CONTROL) }) {
-            continue
-        }
+        if !line.words.any({ word => is_one_of(word.text, CONTROL) }) { continue }
+        if block_start(lines, index) is .None                         { continue }
         open.push(line.indent)
         if open.len() == MAX_DEPTH + 1 {
             let message = "more than $MAX_DEPTH blocks contain each other"
-            problems.push(Problem { line: index + 1, message })
+            problems.push(Problem { line: number_of(lines, index), message })
         }
     }
     problems
@@ -48,17 +48,17 @@ priv fn deep_blocks(lines: Vec<format.Line>) -> Vec<Problem> {
 priv fn late_exits(lines: Vec<format.Line>) -> Vec<Problem> {
     let problems: Vec<Problem> = []
     for start in 0..lines.len() {
-        if !opens_block(lines[start]) || !is_one_of(lines[start].words[0].text, LOOPS) { continue }
-        let loop_end = body_of(lines, start).end
-        let first    = start + 1
-        while first < loop_end && !is_code(lines[first]) { first += 1 }
-        if first >= loop_end || lines[first].words[0].text != "if" { continue }
+        if !is_code(lines[start]) || !is_one_of(lines[start].words[0].text, LOOPS) { continue }
+        let whole = body_of(lines, start)
+        let first = whole.start
+        while first < whole.end && !is_code(lines[first]) { first += 1 }
+        if first >= whole.end || lines[first].words[0].text != "if" { continue }
         let body = body_of(lines, first)
         // An `else` ends with another line than a single brace.
-        if body.end + 1 != loop_end || lines[body.end].words.len() != 1 { continue }
+        if body.end + 1 != whole.end || lines[body.end].words.len() != 1 { continue }
         if code_lines(lines, body) >= MIN_LATE_LINES {
             let message = "use `continue` instead of an `if` around the whole loop"
-            problems.push(Problem { line: first + 1, message })
+            problems.push(Problem { line: number_of(lines, first), message })
         }
     }
     problems
@@ -70,24 +70,35 @@ priv struct Body { start: u64, end: u64 }
 
 /// Empty when the block has only one line.
 priv fn body_of(lines: Vec<format.Line>, first: u64) -> Body {
-    let indent = lines[first].indent
-    let start  = first
-    // The brace of a long header is on a later line.
-    while !opens_block(lines[start]) {
-        start        += 1
-        let is_header = start < lines.len()
-            && !lines[start].words.is_empty()
-            && lines[start].indent >= indent
-        if !is_header || (lines[start].indent == indent && !continues_header(lines[start])) {
-            return Body { start: first, end: first }
-        }
+    let .Some(brace) = block_start(lines, first) else { return Body { start: first, end: first } }
+    let end          = brace + 1
+    while end < lines.len() && is_inside(lines[end], lines[first].indent) { end += 1 }
+    Body { start: brace + 1, end: std.num.min(end, lines.len() - 1) }
+}
+
+/// The line with the open brace. A header with more than one line has it below its first line.
+priv fn block_start(lines: Vec<format.Line>, first: u64) -> Option<u64> {
+    if opens_block(lines[first]) { return .Some(first) }
+    for index in first + 1..lines.len() {
+        // A deeper brace belongs to a list, such as `needs`.
+        if is_inside(lines[index], lines[first].indent) { continue            }
+        if !continues_header(lines[index])              { return .None        }
+        if opens_block(lines[index])                    { return .Some(index) }
     }
-    start  += 1
-    let end = start
-    while end < lines.len() && (lines[end].words.is_empty() || lines[end].indent > indent) {
-        end += 1
+    .None
+}
+
+priv fn is_inside(line: format.Line, indent: u64) -> bool {
+    line.words.is_empty() || line.indent > indent
+}
+
+/// The number of the line in the file. A string with more than one line is only one `Line`.
+priv fn number_of(lines: Vec<format.Line>, index: u64) -> u64 {
+    let number = index + 1
+    for line in lines[..index] {
+        for word in line.words { number += std.text.split(word.text, "\n").len() - 1 }
     }
-    Body { start, end: std.num.min(end, lines.len() - 1) }
+    number
 }
 
 /// The last lines of a header start with `)` or are only a brace.

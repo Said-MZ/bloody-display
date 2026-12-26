@@ -30,7 +30,7 @@ priv fn short_names(text: str) -> Vec<Problem> {
 }
 
 priv fn is_short(name: str) -> bool {
-    if name.len() == 1 { return is_lower(name.byte(0)) && !is_one_of(name, LETTERS) }
+    if name.len() == 1 { return std.text.is_ascii_lower(name.byte(0)) && !is_one_of(name, LETTERS) }
     is_one_of(name, SHORT_FORMS)
 }
 
@@ -47,5 +47,4 @@ priv fn part_end(source: format.Source, at: u64) -> u64 {
     end
 }
 
-priv fn is_lower(byte: u8) -> bool { byte >= 'a' && byte <= 'z'                   }
-priv fn is_name(byte: u8)  -> bool { std.text.is_ascii_alnum(byte) || byte == '_' }
+priv fn is_name(byte: u8) -> bool { std.text.is_ascii_alnum(byte) || byte == '_' }
