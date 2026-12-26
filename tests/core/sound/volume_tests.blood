@@ -15,6 +15,7 @@ struct Room {
 
 service Desk {
     fn change_room(f: fn(mut Room) -> ());
+    fn set_monitor(volume: u32, max: u32);
     fn volume() -> u32;
     fn writes() -> u64;
     fn told() -> u64;
@@ -24,6 +25,12 @@ layer Fake(): Desk, Speaker, Screens, ScreenLink, Dialog {
     let state: std.sync.Shared<std.sync.Mutex<Room>> = std.sync.Shared.new_mutex<Room>(Room {})
 
     fn change_room(f: fn(mut Room) -> ()) { std.sync.Shared.with_mutex(state, { mut r: Room => f(mut r) }) }
+    fn set_monitor(volume: u32, max: u32) {
+        std.sync.Shared.with_mutex(state, { mut r: Room =>
+            r.volume = volume
+            r.max = max
+        })
+    }
     fn volume() -> u32 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u32 => r.volume }) }
     fn writes() -> u64 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u64 => r.writes }) }
     fn told() -> u64 { std.sync.Shared.with_mutex(state, { (mut r: Room) -> u64 => r.messages }) }
@@ -198,5 +205,24 @@ test "each key press changes a monitor with few volume values" {
         assert Desk.volume() == 5
         v.step(-2, 0)
         assert Desk.volume() == 3
+    }
+}
+
+test "no order of keys and slider moves leaves the range of the monitor" (seed: u64) {
+    // Not a `Tape` parameter: Blood runs those without locks, and the fake monitor has one.
+    let t = std.tape.fresh(seed)
+    let max = t.uint_span(1, 0xFFFF).to_u32()
+    let start = t.uint_span(0, max.to_u64()).to_u32()
+    provide { Fake } {
+        Desk.set_monitor(start, max)
+        let v = ready()
+        for _ in 0..t.pick(20) {
+            match t.pick(3) {
+                0 => v.step(t.int_span(-20, 20).to_i32(), 0)
+                1 => v.toggle_mute(0)
+                _ => v.set(t.pick(0x2_0000).to_u32(), 0)
+            }
+            assert Desk.volume() <= max && v.reading == .Some(Reading { now: Desk.volume(), max })
+        }
     }
 }

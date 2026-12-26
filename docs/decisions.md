@@ -12,6 +12,7 @@ The implementer decided the rest. The least certain is first.
 | The app finds the monitor that plays the sound by its name. Two monitors with one name get no volume control | macOS gives the output the name of the monitor, and a wrong match changes the wrong monitor | We find a documented link between an output and a display |
 | Mute is volume zero, and quitting while mute leaves the monitor silent | Not all monitors have a mute command | Users expect the mute sign of the monitor |
 | The app saves no volume | The monitor keeps it, and its own buttons can change it | A monitor forgets its volume |
+| A power loss can undo the newest change of the settings, but never damages the file | A full flush of the drive is slower, and each key press saves | The app saves something that the user cannot set again |
 | The minimum brightness is 2 of 16 steps | A black screen hides the menu | Users want full black, with a safe way back |
 | Restoring the color tables affects all displays | Apple has no function for one display | Another color app conflicts |
 | Two equal monitors that report no serial number share their settings | There is no better stable identity yet | Somebody has this setup |
